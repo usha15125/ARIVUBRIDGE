@@ -1,0 +1,64 @@
+@import "tailwindcss";
+
+@theme {
+  /* Brand Palette: Deep Navy, Royal Blue, Soft Violet, Cyan */
+  --color-navy-950: #071426;
+  --color-navy-900: #0b1f3a;
+  --color-navy-800: #102a43;
+  --color-navy-700: #1a3a5c;
+
+  --color-royal-700: #1d4ed8;
+  --color-royal-600: #2563eb;
+  --color-royal-500: #3b82f6;
+  --color-royal-100: #dbeafe;
+  --color-royal-50: #eff6ff;
+
+  --color-violet-soft-700: #6d28d9;
+  --color-violet-soft-600: #7c3aed;
+  --color-violet-soft-400: #a78bfa;
+  --color-violet-soft-100: #ede9fe;
+  --color-violet-soft-50: #f5f3ff;
+
+  --color-progress-700: #0e7490;
+  --color-progress-600: #0891b2;
+  --color-progress-500: #06b6d4;
+  --color-progress-300: #67e8f9;
+  --color-progress-100: #cffafe;
+  --color-progress-50: #ecfeff;
+
+  /* Typography supporting English, Tamil, and Hindi */
+  --font-sans:
+    'Inter', 'Noto Sans Tamil', 'Noto Sans Devanagari', system-ui,
+    -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+
+  /* Subtle SaaS Elevation */
+  --shadow-card:
+    0 1px 2px 0 rgba(11, 31, 58, 0.04), 0 8px 24px -12px rgba(11, 31, 58, 0.08);
+  --shadow-button:
+    0 1px 2px 0 rgba(11, 31, 58, 0.08), 0 4px 14px -3px rgba(37, 99, 235, 0.42);
+}
+
+@layer base {
+  html {
+    font-family: var(--font-sans);
+    scroll-behavior: smooth;
+  }
+
+  body {
+    @apply bg-slate-50 text-slate-900 antialiased;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    html {
+      scroll-behavior: auto;
+    }
+
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+}
