@@ -88,7 +88,7 @@ export interface QuestionReviewItem {
 }
 
 export interface AssessmentResultSummary {
-  isSampleDemonstration: true
+  isSampleDemonstration: boolean
   isProvisional: true
   subjectId: SubjectId
   totalQuestions: number

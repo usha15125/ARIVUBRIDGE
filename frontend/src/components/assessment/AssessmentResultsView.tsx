@@ -12,6 +12,7 @@ import {
 import { Link } from 'react-router-dom'
 import { useLanguage } from '../../hooks/useLanguage'
 import { ASSESSMENT_TRANSLATIONS } from '../../i18n/assessmentTranslations'
+import { PERSISTENT_ASSESSMENT_TRANSLATIONS } from '../../i18n/persistentAssessmentTranslations'
 import type {
   AssessmentResultSummary,
   AssessmentSubject,
@@ -33,6 +34,7 @@ export function AssessmentResultsView({
 }: AssessmentResultsViewProps) {
   const { language } = useLanguage()
   const at = ASSESSMENT_TRANSLATIONS[language]
+  const pat = PERSISTENT_ASSESSMENT_TRANSLATIONS[language]
 
   return (
     <div className="space-y-6">
@@ -51,7 +53,9 @@ export function AssessmentResultsView({
           <div className="max-w-2xl">
             <span className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-3 py-1 text-xs font-medium text-progress-300 ring-1 ring-inset ring-white/15">
               <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
-              {at.results.demoBadge}
+              {result.isSampleDemonstration
+                ? at.results.demoBadge
+                : pat.liveBannerTitle}
             </span>
             <h2 className="mt-3 text-2xl font-bold tracking-tight text-white sm:text-3xl">
               {at.results.heading} — {subject.title[language]}

@@ -52,13 +52,24 @@ class AssessmentQuestion(TimestampMixin, Base):
     options_i18n: Mapped[list[dict[str, Any]]] = mapped_column(JSON, nullable=False)
     correct_option_id: Mapped[str] = mapped_column(String(16), nullable=False)
     explanation_i18n: Mapped[dict[str, str]] = mapped_column(JSON, nullable=False)
+    prerequisite_concept_ids: Mapped[list[str]] = mapped_column(
+        JSON,
+        nullable=False,
+        default=list,
+    )
     is_demo: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
 
 
 class AssessmentSession(UUIDPrimaryKeyMixin, TimestampMixin, Base):
-    """Completed diagnostic assessment session owned by a student."""
+    """Diagnostic assessment session (in_progress -> submitted) owned by a student."""
 
     __tablename__ = "assessment_sessions"
+    __table_args__ = (
+        CheckConstraint(
+            "status IN ('in_progress', 'submitted')",
+            name="status_valid",
+        ),
+    )
 
     student_id: Mapped[uuid.UUID] = mapped_column(
         ForeignKey("users.id", ondelete="CASCADE"),
@@ -70,16 +81,35 @@ class AssessmentSession(UUIDPrimaryKeyMixin, TimestampMixin, Base):
         nullable=False,
         index=True,
     )
-    total_questions: Mapped[int] = mapped_column(Integer, nullable=False)
-    correct_count: Mapped[int] = mapped_column(Integer, nullable=False)
-    incorrect_count: Mapped[int] = mapped_column(Integer, nullable=False)
-    unanswered_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
-    score_percent: Mapped[float] = mapped_column(Float, nullable=False)
-    is_provisional: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
-    completed_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True),
+    status: Mapped[str] = mapped_column(
+        String(24),
         nullable=False,
-        default=utc_now,
+        default="in_progress",
+        index=True,
+    )
+    selected_topic_ids: Mapped[list[str]] = mapped_column(
+        JSON,
+        nullable=False,
+        default=list,
+    )
+    question_ids: Mapped[list[str]] = mapped_column(
+        JSON,
+        nullable=False,
+        default=list,
+    )
+    total_questions: Mapped[int] = mapped_column(Integer, nullable=False)
+    correct_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    incorrect_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    unanswered_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    score_percent: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
+    is_provisional: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    completed_at: Mapped[Optional[datetime]] = mapped_column(
+        DateTime(timezone=True),
+        nullable=True,
+    )
+    submitted_at: Mapped[Optional[datetime]] = mapped_column(
+        DateTime(timezone=True),
+        nullable=True,
     )
 
     evidence_records: Mapped[list["AssessmentEvidenceRecord"]] = relationship(

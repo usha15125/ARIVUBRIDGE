@@ -62,3 +62,35 @@ export function getApiBaseUrl(): string {
   const trimmed = raw.trim().replace(/\/+$/, '')
   return trimmed || 'http://127.0.0.1:8000'
 }
+
+/**
+ * Returns the strict, same-origin password reset redirect URL sent to Supabase
+ * Auth. Uses VITE_APP_URL when configured with a valid http(s) origin,
+ * otherwise falls back to the current browser origin. Never reads redirect
+ * targets from query parameters or user input.
+ */
+export function getPasswordResetRedirectUrl(): string {
+  const rawAppUrl = (import.meta.env.VITE_APP_URL as string | undefined) ?? ''
+  const trimmed = rawAppUrl.trim().replace(/\/+$/, '')
+
+  if (trimmed && !hasPlaceholder(trimmed)) {
+    try {
+      const parsed = new URL(trimmed)
+      if (
+        (parsed.protocol === 'https:' || parsed.protocol === 'http:') &&
+        !parsed.username &&
+        !parsed.password
+      ) {
+        return `${parsed.origin}/reset-password`
+      }
+    } catch {
+      // Fall through to current window origin
+    }
+  }
+
+  if (typeof window !== 'undefined' && window.location?.origin) {
+    return `${window.location.origin}/reset-password`
+  }
+
+  return 'http://localhost:5173/reset-password'
+}

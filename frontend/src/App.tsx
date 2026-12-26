@@ -23,6 +23,16 @@ const RegisterPage = lazy(() =>
     default: m.RegisterPage,
   })),
 )
+const ForgotPasswordPage = lazy(() =>
+  import('./pages/auth/ForgotPasswordPage').then((m) => ({
+    default: m.ForgotPasswordPage,
+  })),
+)
+const ResetPasswordPage = lazy(() =>
+  import('./pages/auth/ResetPasswordPage').then((m) => ({
+    default: m.ResetPasswordPage,
+  })),
+)
 const StudentDashboardPage = lazy(() =>
   import('./pages/student/StudentDashboardPage').then((m) => ({
     default: m.StudentDashboardPage,
@@ -191,6 +201,8 @@ function App() {
               <Route path="/" element={<WelcomePage />} />
               <Route path="/login" element={<LoginPage />} />
               <Route path="/register" element={<RegisterPage />} />
+              <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+              <Route path="/reset-password" element={<ResetPasswordPage />} />
               <Route
                 path="/onboarding"
                 element={

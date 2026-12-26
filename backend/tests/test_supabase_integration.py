@@ -21,7 +21,7 @@ from app.core.database import (
 from app.main import app
 
 SECURE_SSL_MODES = {"require", "verify-ca", "verify-full"}
-EXPECTED_MIGRATION_REVISION = "0001_initial_schema"
+EXPECTED_MIGRATION_REVISION = "0002_assessment_lifecycle"
 EXPECTED_TABLES = {
     "users",
     "student_profiles",
@@ -172,8 +172,13 @@ def test_auth_me_requires_authentication_live() -> None:
         "/api/v1/auth/faculty-check",
         "/api/v1/students/me/profile",
         "/api/v1/students/me/profile/completion",
+        "/api/v1/assessments/subjects",
+        "/api/v1/assessments/subjects/statistics/topics",
+        "/api/v1/assessments/questions",
+        "/api/v1/assessments/sessions",
     ):
         resp = client.get(path)
         assert resp.status_code == 401
         assert resp.headers.get("www-authenticate") == "Bearer"
     assert client.put("/api/v1/students/me/profile", json={}).status_code == 401
+    assert client.post("/api/v1/assessments/sessions", json={"subject_id": "statistics"}).status_code == 401

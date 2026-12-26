@@ -1,4 +1,4 @@
-import { BookOpen, CheckCircle2, ClipboardList, TrendingUp } from 'lucide-react'
+import { BookOpen, CheckCircle2, ClipboardList, Sparkles, TrendingUp } from 'lucide-react'
 import { useLanguage } from '../../hooks/useLanguage'
 import { DASHBOARD_TRANSLATIONS } from '../../i18n/dashboardTranslations'
 import type { DashboardOverviewData, SubjectProgress } from '../../types/dashboard'
@@ -59,12 +59,18 @@ export function LearningOverview({ metrics, subjects }: LearningOverviewProps) {
   return (
     <section aria-labelledby="learning-overview-heading" className="space-y-4">
       <div>
-        <h2
-          id="learning-overview-heading"
-          className="text-lg font-bold tracking-tight text-navy-900"
-        >
-          {dt.overview.sectionTitle}
-        </h2>
+        <div className="flex flex-wrap items-center gap-2">
+          <h2
+            id="learning-overview-heading"
+            className="text-lg font-bold tracking-tight text-navy-900"
+          >
+            {dt.overview.sectionTitle}
+          </h2>
+          <span className="inline-flex items-center gap-1 rounded-full bg-violet-soft-50 px-2.5 py-0.5 text-xs font-medium text-violet-soft-700 ring-1 ring-inset ring-violet-soft-100">
+            <Sparkles className="h-3 w-3" aria-hidden="true" />
+            {dt.lgf.sampleBadge}
+          </span>
+        </div>
         <p className="mt-0.5 text-sm text-slate-600">
           {dt.overview.sectionSubtitle}
         </p>

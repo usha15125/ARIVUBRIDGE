@@ -10,6 +10,10 @@ import { useAuth } from '../hooks/useAuth'
 import { LoginPage } from '../pages/auth/LoginPage'
 import { RegisterPage } from '../pages/auth/RegisterPage'
 import { ApiError } from '../services/apiClient'
+import {
+  extractSafeStudentProvisionPayload,
+  mapBackendAuthError,
+} from '../services/authService'
 import type { AuthenticatedUser } from '../types/auth'
 
 const mockIsConfigured = vi.fn<() => boolean>()
@@ -308,6 +312,143 @@ describe('ARIVUBRIDGE Frontend Authentication & RBAC', () => {
     await waitFor(() => {
       expect(screen.getByText('Faculty Workspace Content')).toBeInTheDocument()
     })
+    expect(mockProvisionStudentAccount).not.toHaveBeenCalled()
+  })
+
+  it('auto-provisions a newly verified student on first login without trusting metadata role', async () => {
+    const user = userEvent.setup()
+    const verifiedStudentSession = makeSession({
+      access_token: 'verified-new-student-token',
+      user: {
+        id: '33333333-3333-3333-3333-333333333333',
+        aud: 'authenticated',
+        role: 'authenticated',
+        email: 'newstudent@gmail.com',
+        app_metadata: {},
+        user_metadata: {
+          role: 'faculty',
+          is_active: false,
+          full_name: 'New Student',
+          institution: 'Epistara College',
+          academic_year: 'year_2',
+          preferred_language: 'ta',
+        },
+        created_at: '2026-12-26T00:00:00Z',
+      },
+    })
+    const provisionedStudent: AuthenticatedUser = {
+      id: '33333333-3333-3333-3333-333333333333',
+      email: 'newstudent@gmail.com',
+      full_name: 'New Student',
+      role: 'student',
+      institution: 'Epistara College',
+      preferred_language: 'ta',
+      is_active: true,
+      student_profile: {
+        academic_year: 'year_2',
+        degree: null,
+        department: null,
+        semester: null,
+        subjects_of_interest: [],
+        explanation_style: 'simple',
+        learning_pace: 'moderate',
+        accessibility_preferences: {},
+      },
+    }
+
+    expect(extractSafeStudentProvisionPayload(verifiedStudentSession)).toEqual({
+      full_name: 'New Student',
+      institution: 'Epistara College',
+      academic_year: 'year_2',
+      preferred_language: 'ta',
+    })
+    expect(
+      mapBackendAuthError(
+        new ApiError(
+          403,
+          'HTTP_403',
+          'Please verify your email address before provisioning an account.',
+        ),
+      ),
+    ).toEqual({
+      status: 'unauthorized',
+      errorCode: 'email_not_confirmed',
+    })
+
+    mockSignInWithEmailPassword.mockResolvedValue({
+      session: verifiedStudentSession,
+      errorCode: null,
+    })
+    mockFetchCurrentUser
+      .mockRejectedValueOnce(
+        new ApiError(
+          403,
+          'HTTP_403',
+          'Authenticated user is not provisioned in ARIVUBRIDGE.',
+        ),
+      )
+      .mockResolvedValueOnce(provisionedStudent)
+    mockProvisionStudentAccount.mockResolvedValueOnce({
+      status: 'created',
+      created: true,
+      message: 'Student account provisioned successfully.',
+      user: provisionedStudent,
+    })
+
+    renderWithRoutes('/login')
+    await user.type(screen.getByLabelText(/email address/i), 'newstudent@gmail.com')
+    await user.type(screen.getByLabelText(/^password/i), 'StrongPass123!')
+    await user.click(screen.getByRole('button', { name: /^sign in$/i }))
+
+    await waitFor(() => {
+      expect(screen.getByText('Student Workspace Content')).toBeInTheDocument()
+    })
+    expect(mockProvisionStudentAccount).toHaveBeenCalledTimes(1)
+    expect(mockProvisionStudentAccount).toHaveBeenCalledWith(
+      'verified-new-student-token',
+      {
+        full_name: 'New Student',
+        institution: 'Epistara College',
+        academic_year: 'year_2',
+        preferred_language: 'ta',
+      },
+    )
+    expect(mockProvisionStudentAccount.mock.calls[0][1]).not.toHaveProperty('role')
+    expect(mockProvisionStudentAccount.mock.calls[0][1]).not.toHaveProperty(
+      'is_active',
+    )
+    expect(mockFetchCurrentUser).toHaveBeenCalledTimes(2)
+  })
+
+  it('stays on LoginPage and shows error if first-login provisioning fails', async () => {
+    const user = userEvent.setup()
+    mockSignInWithEmailPassword.mockResolvedValue({
+      session: makeSession({ access_token: 'unprovisioned-token' }),
+      errorCode: null,
+    })
+    mockFetchCurrentUser.mockRejectedValueOnce(
+      new ApiError(
+        403,
+        'HTTP_403',
+        'Authenticated user is not provisioned in ARIVUBRIDGE.',
+      ),
+    )
+    mockProvisionStudentAccount.mockRejectedValueOnce(
+      new ApiError(503, 'HTTP_503', 'Database temporarily unavailable.'),
+    )
+
+    renderWithRoutes('/login')
+    await user.type(screen.getByLabelText(/email address/i), 'student@college.edu')
+    await user.type(screen.getByLabelText(/^password/i), 'StrongPass123!')
+    await user.click(screen.getByRole('button', { name: /^sign in$/i }))
+
+    await waitFor(() => {
+      expect(mockProvisionStudentAccount).toHaveBeenCalledTimes(1)
+      expect(
+        screen.getByText(/backend authentication service is not configured/i),
+      ).toBeInTheDocument()
+    })
+    expect(screen.queryByText('Student Workspace Content')).not.toBeInTheDocument()
   })
 
   it('shows faculty provisioning notice and honest email verification state on registration', async () => {

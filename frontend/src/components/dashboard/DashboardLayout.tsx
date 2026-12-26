@@ -12,6 +12,7 @@ import {
   Menu,
   MessageSquareText,
   Settings,
+  ShieldCheck,
   User,
   Users,
   X,
@@ -52,10 +53,15 @@ export function DashboardLayout({
   children,
 }: DashboardLayoutProps) {
   const { language, t } = useLanguage()
-  const { logout } = useAuth()
+  const { isAuthenticated, user, role, logout } = useAuth()
   const navigate = useNavigate()
   const dt = DASHBOARD_TRANSLATIONS[language]
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
+
+  const isLiveSession = isAuthenticated && user !== null
+  const isLiveBackendSection =
+    activeSection === 'assessment' || activeSection === 'profile'
+  const showBanner = !isLiveSession || !isLiveBackendSection
 
   const handleLogout = async () => {
     setMobileMenuOpen(false)
@@ -136,23 +142,44 @@ export function DashboardLayout({
 
       <div className="space-y-3 border-t border-white/10 p-4">
         <div className="rounded-lg border border-white/10 bg-white/5 px-3.5 py-3">
-          <div className="flex items-center gap-2 text-xs font-semibold text-progress-300">
-            <Info className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-            <span>{dt.nav.demoModeTitle}</span>
-          </div>
-          <p className="mt-1 text-[11px] leading-relaxed text-slate-300">
-            {dt.nav.demoModeSubtitle}
-          </p>
+          {isLiveSession ? (
+            <>
+              <div className="flex items-center gap-2 text-xs font-semibold text-progress-300">
+                <ShieldCheck className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                <span>
+                  {dt.nav.signedInTitle} ·{' '}
+                  {role === 'faculty'
+                    ? dt.nav.signedInRoleFaculty
+                    : dt.nav.signedInRoleStudent}
+                </span>
+              </div>
+              <p className="mt-1 truncate text-[11px] leading-relaxed text-slate-300">
+                {user.email}
+              </p>
+            </>
+          ) : (
+            <>
+              <div className="flex items-center gap-2 text-xs font-semibold text-progress-300">
+                <Info className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                <span>{dt.nav.demoModeTitle}</span>
+              </div>
+              <p className="mt-1 text-[11px] leading-relaxed text-slate-300">
+                {dt.nav.demoModeSubtitle}
+              </p>
+            </>
+          )}
         </div>
 
-        <Link
-          to="/faculty/dashboard"
-          onClick={() => setMobileMenuOpen(false)}
-          className="flex items-center gap-2 rounded-lg border border-white/15 bg-white/5 px-3 py-2 text-xs font-medium text-violet-soft-100 transition-colors hover:bg-white/12 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-progress-300"
-        >
-          <Users className="h-3.5 w-3.5 text-violet-soft-400" aria-hidden="true" />
-          <span>{dt.nav.facultyDemoView}</span>
-        </Link>
+        {!isLiveSession && (
+          <Link
+            to="/faculty/dashboard"
+            onClick={() => setMobileMenuOpen(false)}
+            className="flex items-center gap-2 rounded-lg border border-white/15 bg-white/5 px-3 py-2 text-xs font-medium text-violet-soft-100 transition-colors hover:bg-white/12 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-progress-300"
+          >
+            <Users className="h-3.5 w-3.5 text-violet-soft-400" aria-hidden="true" />
+            <span>{dt.nav.facultyDemoView}</span>
+          </Link>
+        )}
 
         <Link
           to="/"
@@ -219,10 +246,17 @@ export function DashboardLayout({
                 </h1>
               </div>
 
-              <span className="hidden items-center gap-1.5 rounded-full border border-violet-soft-100 bg-violet-soft-50 px-2.5 py-0.5 text-xs font-medium text-violet-soft-700 sm:inline-flex">
-                <Info className="h-3 w-3 shrink-0" aria-hidden="true" />
-                {dt.topBar.sampleDataBadge}
-              </span>
+              {isLiveSession ? (
+                <span className="hidden items-center gap-1.5 rounded-full border border-progress-100 bg-progress-50 px-2.5 py-0.5 text-xs font-medium text-progress-700 sm:inline-flex">
+                  <ShieldCheck className="h-3 w-3 shrink-0" aria-hidden="true" />
+                  {dt.topBar.liveAccountBadge}
+                </span>
+              ) : (
+                <span className="hidden items-center gap-1.5 rounded-full border border-violet-soft-100 bg-violet-soft-50 px-2.5 py-0.5 text-xs font-medium text-violet-soft-700 sm:inline-flex">
+                  <Info className="h-3 w-3 shrink-0" aria-hidden="true" />
+                  {dt.topBar.sampleDataBadge}
+                </span>
+              )}
             </div>
 
             <LanguageSwitcher variant="surface" />
@@ -230,22 +264,40 @@ export function DashboardLayout({
         </header>
 
         <main className="mx-auto w-full max-w-7xl flex-1 space-y-6 px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
-          {/* Transparent Demo Data Notice */}
-          <div
-            role="status"
-            className="flex items-start gap-3 rounded-xl border border-progress-100 bg-progress-50/80 px-4 py-3 text-sm text-slate-700"
-          >
-            <Info
-              className="mt-0.5 h-4 w-4 shrink-0 text-progress-700"
-              aria-hidden="true"
-            />
-            <p className="leading-relaxed">
-              <strong className="font-semibold text-navy-900">
-                {dt.topBar.sampleBannerTitle}:
-              </strong>{' '}
-              {dt.topBar.sampleBannerMessage}
-            </p>
-          </div>
+          {/* Transparent Status Notice: Live Session vs Preview Mode */}
+          {showBanner && (
+            <div
+              role="status"
+              className="flex items-start gap-3 rounded-xl border border-progress-100 bg-progress-50/80 px-4 py-3 text-sm text-slate-700"
+            >
+              {isLiveSession ? (
+                <ShieldCheck
+                  className="mt-0.5 h-4 w-4 shrink-0 text-progress-700"
+                  aria-hidden="true"
+                />
+              ) : (
+                <Info
+                  className="mt-0.5 h-4 w-4 shrink-0 text-progress-700"
+                  aria-hidden="true"
+                />
+              )}
+              <p className="leading-relaxed">
+                <strong className="font-semibold text-navy-900">
+                  {isLiveSession
+                    ? activeSection === 'overview'
+                      ? dt.topBar.liveProfileBannerTitle
+                      : dt.topBar.previewModuleBannerTitle
+                    : dt.topBar.sampleBannerTitle}
+                  :
+                </strong>{' '}
+                {isLiveSession
+                  ? activeSection === 'overview'
+                    ? dt.topBar.liveProfileBannerMessage
+                    : dt.topBar.previewModuleBannerMessage
+                  : dt.topBar.sampleBannerMessage}
+              </p>
+            </div>
+          )}
 
           {children}
         </main>

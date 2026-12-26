@@ -97,6 +97,8 @@ export type AuthErrorCode =
   | 'rate_limited'
   | 'session_expired'
   | 'invalid_token'
+  | 'invalid_recovery_link'
+  | 'same_password'
   | 'not_provisioned'
   | 'account_inactive'
   | 'auth_not_configured'

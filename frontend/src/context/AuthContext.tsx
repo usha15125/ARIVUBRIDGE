@@ -9,6 +9,7 @@ import {
 import { isSupabaseConfigured } from '../config/env'
 import { fetchCurrentUser, provisionStudentAccount } from '../services/apiClient'
 import {
+  extractSafeStudentProvisionPayload,
   getCurrentSession,
   isSessionExpired,
   mapBackendAuthError,
@@ -159,6 +160,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [applyUnauthenticated, cancelInflight],
   )
 
+  const isOnResetPasswordRoute = () =>
+    typeof window !== 'undefined' &&
+    window.location.pathname === '/reset-password'
+
   useEffect(() => {
     mountedRef.current = true
     if (!configured) {
@@ -169,6 +174,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
 
     const restore = async () => {
+      // Let ResetPasswordPage manage temporary recovery sessions without
+      // triggering premature /auth/me redirects or unprovisioned errors.
+      if (isOnResetPasswordRoute()) {
+        setStatus('unauthenticated')
+        return
+      }
       const result = await getCurrentSession()
       if (!mountedRef.current) return
       if (!result.session) {
@@ -183,9 +194,26 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const unsubscribe = subscribeToAuthStateChanges((event, nextSession) => {
       if (!mountedRef.current) return
 
+      if (event === 'PASSWORD_RECOVERY') {
+        // Keep user on the password reset screen; do not treat recovery as a
+        // completed dashboard login.
+        cancelInflight()
+        verifiedTokenRef.current = null
+        verifiedUserRef.current = null
+        setSession(nextSession)
+        setUser(null)
+        setErrorCode(null)
+        setStatus('unauthenticated')
+        return
+      }
+
       if (event === 'SIGNED_OUT' || !nextSession) {
         cancelInflight()
         applyUnauthenticated(null)
+        return
+      }
+
+      if (isOnResetPasswordRoute()) {
         return
       }
 
@@ -204,26 +232,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       unsubscribe()
     }
   }, [applyUnauthenticated, cancelInflight, configured, verifySessionWithBackend])
-
-  const login = useCallback(
-    async (email: string, password: string): Promise<AuthLoginOutcome> => {
-      if (!isSupabaseConfigured()) {
-        applyUnauthenticated('config_missing')
-        return { status: 'error', errorCode: 'config_missing' }
-      }
-
-      const result = await signInWithEmailPassword(email, password)
-      if (!result.session) {
-        const nextErr = result.errorCode ?? 'invalid_credentials'
-        setErrorCode(nextErr)
-        setStatus('unauthenticated')
-        return { status: 'error', errorCode: nextErr }
-      }
-
-      return verifySessionWithBackend(result.session, { force: true })
-    },
-    [applyUnauthenticated, verifySessionWithBackend],
-  )
 
   const runStudentProvisionAndVerify = useCallback(
     async (
@@ -276,6 +284,44 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [applyUnauthenticated, verifySessionWithBackend],
   )
 
+  const login = useCallback(
+    async (email: string, password: string): Promise<AuthLoginOutcome> => {
+      if (!isSupabaseConfigured()) {
+        applyUnauthenticated('config_missing')
+        return { status: 'error', errorCode: 'config_missing' }
+      }
+
+      const result = await signInWithEmailPassword(email, password)
+      if (!result.session) {
+        const nextErr = result.errorCode ?? 'invalid_credentials'
+        setErrorCode(nextErr)
+        setStatus('unauthenticated')
+        return { status: 'error', errorCode: nextErr }
+      }
+
+      const verification = await verifySessionWithBackend(result.session, {
+        force: true,
+      })
+
+      // Complete first-time provisioning for students who confirmed their email
+      // link before signing in (signUp returned no session while verification
+      // was pending). Backend remains the sole authority for roles and always
+      // assigns "student" for new accounts.
+      if (
+        verification.status === 'unauthorized' &&
+        verification.errorCode === 'not_provisioned'
+      ) {
+        return runStudentProvisionAndVerify(
+          result.session,
+          extractSafeStudentProvisionPayload(result.session),
+        )
+      }
+
+      return verification
+    },
+    [applyUnauthenticated, runStudentProvisionAndVerify, verifySessionWithBackend],
+  )
+
   const registerStudent = useCallback(
     async (values: RegisterFormValues): Promise<AuthRegistrationOutcome> => {
       if (!isSupabaseConfigured()) {
@@ -321,7 +367,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   )
 
   const completeStudentOnboarding = useCallback(
-    async (payload: StudentProvisionPayload = {}): Promise<AuthLoginOutcome> => {
+    async (payload?: StudentProvisionPayload): Promise<AuthLoginOutcome> => {
       if (!isSupabaseConfigured()) {
         applyUnauthenticated('config_missing')
         return { status: 'error', errorCode: 'config_missing' }
@@ -331,7 +377,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         applyUnauthenticated('session_expired')
         return { status: 'unauthorized', errorCode: 'session_expired' }
       }
-      return runStudentProvisionAndVerify(activeSession, payload)
+      const resolvedPayload =
+        payload ?? extractSafeStudentProvisionPayload(activeSession)
+      return runStudentProvisionAndVerify(activeSession, resolvedPayload)
     },
     [applyUnauthenticated, runStudentProvisionAndVerify, session],
   )

@@ -1,5 +1,12 @@
 import { getApiBaseUrl } from '../config/env'
 import type {
+  ApiAssessmentHistoryItem,
+  ApiAssessmentSessionCreateResponse,
+  ApiAssessmentSessionResults,
+  ApiAssessmentSubject,
+  ApiAssessmentTopic,
+} from '../types/assessmentApi'
+import type {
   AuthenticatedUser,
   StudentProvisionPayload,
   StudentProvisionResponse,
@@ -188,6 +195,90 @@ export async function fetchMyStudentProfileCompletion(
 ): Promise<PersistedProfileCompletion> {
   return apiRequest<PersistedProfileCompletion>(
     '/api/v1/students/me/profile/completion',
+    {
+      method: 'GET',
+      accessToken,
+      signal,
+    },
+  )
+}
+
+export async function fetchAssessmentSubjects(
+  accessToken: string,
+  signal?: AbortSignal,
+): Promise<ApiAssessmentSubject[]> {
+  return apiRequest<ApiAssessmentSubject[]>('/api/v1/assessments/subjects', {
+    method: 'GET',
+    accessToken,
+    signal,
+  })
+}
+
+export async function fetchAssessmentTopics(
+  accessToken: string,
+  subjectId: string,
+  signal?: AbortSignal,
+): Promise<ApiAssessmentTopic[]> {
+  return apiRequest<ApiAssessmentTopic[]>(
+    `/api/v1/assessments/subjects/${encodeURIComponent(subjectId)}/topics`,
+    {
+      method: 'GET',
+      accessToken,
+      signal,
+    },
+  )
+}
+
+export async function createAssessmentSession(
+  accessToken: string,
+  subjectId: string,
+  topicIds: string[],
+): Promise<ApiAssessmentSessionCreateResponse> {
+  return apiRequest<ApiAssessmentSessionCreateResponse>(
+    '/api/v1/assessments/sessions',
+    {
+      method: 'POST',
+      accessToken,
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ subject_id: subjectId, topic_ids: topicIds }),
+    },
+  )
+}
+
+export async function submitAssessmentSession(
+  accessToken: string,
+  sessionId: string,
+  answers: Record<string, string | null>,
+): Promise<ApiAssessmentSessionResults> {
+  return apiRequest<ApiAssessmentSessionResults>(
+    `/api/v1/assessments/sessions/${encodeURIComponent(sessionId)}/submit`,
+    {
+      method: 'POST',
+      accessToken,
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ answers }),
+    },
+  )
+}
+
+export async function fetchAssessmentHistory(
+  accessToken: string,
+  signal?: AbortSignal,
+): Promise<ApiAssessmentHistoryItem[]> {
+  return apiRequest<ApiAssessmentHistoryItem[]>('/api/v1/assessments/sessions', {
+    method: 'GET',
+    accessToken,
+    signal,
+  })
+}
+
+export async function fetchAssessmentSessionResults(
+  accessToken: string,
+  sessionId: string,
+  signal?: AbortSignal,
+): Promise<ApiAssessmentSessionResults> {
+  return apiRequest<ApiAssessmentSessionResults>(
+    `/api/v1/assessments/sessions/${encodeURIComponent(sessionId)}/results`,
     {
       method: 'GET',
       accessToken,

@@ -12,10 +12,16 @@ import {
   getQuestionCountForSubject,
   getTopicsForSubject,
 } from '../../services/assessmentService'
-import type { AssessmentSubject, SubjectId } from '../../types/assessment'
+import type {
+  AssessmentSubject,
+  AssessmentTopic,
+  SubjectId,
+} from '../../types/assessment'
 
 interface SubjectSelectionViewProps {
   subjects: AssessmentSubject[]
+  questionCounts?: Record<string, number>
+  topicsBySubject?: Record<string, AssessmentTopic[]>
   onSelectSubject: (subjectId: SubjectId) => void
 }
 
@@ -48,6 +54,8 @@ const SUBJECT_ACCENT_STYLES: Record<
 
 export function SubjectSelectionView({
   subjects,
+  questionCounts,
+  topicsBySubject,
   onSelectSubject,
 }: SubjectSelectionViewProps) {
   const { language } = useLanguage()
@@ -71,8 +79,11 @@ export function SubjectSelectionView({
         {subjects.map((subject) => {
           const Icon = SUBJECT_ICON_MAP[subject.id]
           const accent = SUBJECT_ACCENT_STYLES[subject.accent]
-          const topics = getTopicsForSubject(subject.id)
-          const questionCount = getQuestionCountForSubject(subject.id)
+          const topics =
+            topicsBySubject?.[subject.id] ?? getTopicsForSubject(subject.id)
+          const questionCount =
+            questionCounts?.[subject.id] ??
+            getQuestionCountForSubject(subject.id)
 
           return (
             <article

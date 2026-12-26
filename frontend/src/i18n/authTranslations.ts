@@ -258,6 +258,10 @@ export const AUTH_TRANSLATIONS: Record<LanguageCode, AuthTranslation> = {
       rate_limited: 'Too many attempts. Please wait a moment and try again.',
       session_expired: 'Your session has expired. Please sign in again.',
       invalid_token: 'Your authentication session is invalid. Please sign in again.',
+      invalid_recovery_link:
+        'This password reset link is invalid or has expired. Please request a new recovery email.',
+      same_password:
+        'Please choose a new password that is different from your current password.',
       not_provisioned:
         'Your identity is verified, but your ARIVUBRIDGE account is not provisioned yet. Contact your institution administrator.',
       account_inactive:
@@ -421,6 +425,10 @@ export const AUTH_TRANSLATIONS: Record<LanguageCode, AuthTranslation> = {
       rate_limited: 'அதிக முயற்சிகள். சிறிது நேரம் கழித்து மீண்டும் முயற்சிக்கவும்.',
       session_expired: 'உங்கள் அமர்வு காலாவதியானது. மீண்டும் உள்நுழையவும்.',
       invalid_token: 'அங்கீகார அமர்வு செல்லுபடியாகாது. மீண்டும் உள்நுழையவும்.',
+      invalid_recovery_link:
+        'இந்த கடவுச்சொல் மீட்டமைப்பு இணைப்பு செல்லுபடியாகாது அல்லது காலாவதியாகிவிட்டது. புதிய மீட்டமைப்பு மின்னஞ்சலைக் கோரவும்.',
+      same_password:
+        'உங்கள் தற்போதைய கடவுச்சொல்லிலிருந்து மாறுபட்ட புதிய கடவுச்சொல்லைத் தேர்ந்தெடுக்கவும்.',
       not_provisioned:
         'உங்கள் அடையாளம் சரிபார்க்கப்பட்டது, ஆனால் ARIVUBRIDGE கணக்கு இன்னும் ஒதுக்கப்படவில்லை. நிர்வாகியைத் தொடர்பு கொள்ளவும்.',
       account_inactive:
@@ -584,6 +592,10 @@ export const AUTH_TRANSLATIONS: Record<LanguageCode, AuthTranslation> = {
       rate_limited: 'बहुत अधिक प्रयास। कृपया कुछ देर बाद फिर प्रयास करें।',
       session_expired: 'आपका सत्र समाप्त हो गया है। कृपया फिर से साइन इन करें।',
       invalid_token: 'आपका प्रमाणीकरण सत्र अमान्य है। कृपया फिर से साइन इन करें।',
+      invalid_recovery_link:
+        'यह पासवर्ड रीसेट लिंक अमान्य है या इसकी समय सीमा समाप्त हो गई है। कृपया नया रीसेट ईमेल अनुरोध करें।',
+      same_password:
+        'कृपया अपने वर्तमान पासवर्ड से अलग एक नया पासवर्ड चुनें।',
       not_provisioned:
         'आपकी पहचान सत्यापित है, लेकिन आपका ARIVUBRIDGE खाता अभी प्रोविज़न नहीं हुआ है। अपने संस्थान व्यवस्थापक से संपर्क करें।',
       account_inactive:

@@ -12,7 +12,7 @@ import { BrandLogo } from '../ui/BrandLogo'
 import { LanguageSwitcher } from '../ui/LanguageSwitcher'
 
 interface AuthLayoutProps {
-  mode: 'login' | 'register'
+  mode: 'login' | 'register' | 'forgot-password' | 'reset-password'
   title: string
   subtitle: string
   children: ReactNode

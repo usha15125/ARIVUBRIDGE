@@ -11,12 +11,20 @@ export interface DashboardTranslation {
     facultyDemoView: string
     demoModeTitle: string
     demoModeSubtitle: string
+    signedInTitle: string
+    signedInRoleStudent: string
+    signedInRoleFaculty: string
     items: Record<DashboardSectionId, string>
   }
   topBar: {
     sampleDataBadge: string
     sampleBannerTitle: string
     sampleBannerMessage: string
+    liveAccountBadge: string
+    liveProfileBannerTitle: string
+    liveProfileBannerMessage: string
+    previewModuleBannerTitle: string
+    previewModuleBannerMessage: string
   }
   welcome: {
     greeting: string
@@ -127,6 +135,9 @@ export const DASHBOARD_TRANSLATIONS: Record<LanguageCode, DashboardTranslation> 
       facultyDemoView: 'Faculty Demo View',
       demoModeTitle: 'Preview Mode',
       demoModeSubtitle: 'Sample data only · Not signed in',
+      signedInTitle: 'Signed In',
+      signedInRoleStudent: 'Student account',
+      signedInRoleFaculty: 'Faculty account',
       items: {
         overview: 'Overview',
         learning: 'My Learning',
@@ -145,6 +156,13 @@ export const DASHBOARD_TRANSLATIONS: Record<LanguageCode, DashboardTranslation> 
       sampleBannerTitle: 'Demonstration View — Not Logged In',
       sampleBannerMessage:
         'You are previewing the ARIVUBRIDGE Student Dashboard with clearly labelled sample data. Real student profiles, assessments, and AI guidance will connect via FastAPI and PostgreSQL in later phases.',
+      liveAccountBadge: 'Signed In',
+      liveProfileBannerTitle: 'Signed In — Live Profile & Sample Overview',
+      liveProfileBannerMessage:
+        'Your account, profile, and Diagnostic Assessment submissions are saved in PostgreSQL. The Learning Overview KPIs, LGF preview, and Recent Activity below remain clearly labelled sample data until live analytics are connected.',
+      previewModuleBannerTitle: 'Preview Module',
+      previewModuleBannerMessage:
+        'Your account is verified and signed in. This module currently displays clearly labelled sample data while live backend integration is pending.',
     },
     welcome: {
       greeting: 'Welcome to your learning space',
@@ -319,6 +337,9 @@ export const DASHBOARD_TRANSLATIONS: Record<LanguageCode, DashboardTranslation> 
       facultyDemoView: 'ஆசிரியர் மாதிரி காட்சி',
       demoModeTitle: 'முன்னோட்ட முறை',
       demoModeSubtitle: 'மாதிரித் தரவு மட்டுமே · உள்நுழையவில்லை',
+      signedInTitle: 'உள்நுழைந்துள்ளீர்கள்',
+      signedInRoleStudent: 'மாணவர் கணக்கு',
+      signedInRoleFaculty: 'ஆசிரியர் கணக்கு',
       items: {
         overview: 'மேலோட்டம்',
         learning: 'எனது கற்றல்',
@@ -337,6 +358,13 @@ export const DASHBOARD_TRANSLATIONS: Record<LanguageCode, DashboardTranslation> 
       sampleBannerTitle: 'மாதிரி காட்சி — உள்நுழையவில்லை',
       sampleBannerMessage:
         'நீங்கள் தெளிவாகக் குறிக்கப்பட்ட மாதிரித் தரவுகளுடன் ARIVUBRIDGE மாணவர் டாஷ்போர்டைப் பார்க்கிறீர்கள். உண்மையான மாணவர் சுயவிவரங்கள், மதிப்பீடுகள் மற்றும் AI வழிகாட்டுதல் அடுத்த கட்டங்களில் FastAPI மற்றும் PostgreSQL உடன் இணைக்கப்படும்.',
+      liveAccountBadge: 'உள்நுழைந்துள்ளீர்கள்',
+      liveProfileBannerTitle: 'உள்நுழைந்துள்ளீர்கள் — உண்மையான சுயவிவரம் & மாதிரி மேலோட்டம்',
+      liveProfileBannerMessage:
+        'உங்கள் கணக்கு, சுயவிவரம் மற்றும் கண்டறிதல் மதிப்பீடுகள் PostgreSQL-இல் சேமிக்கப்படுகின்றன. கீழே உள்ள கற்றல் மேலோட்டம், LGF முன்னோட்டம் மற்றும் சமீபத்திய செயல்பாடுகள் நேரடிப் பகுப்பாய்வு இணையும் வரை மாதிரித் தரவுகளாகவே காட்டப்படுகின்றன.',
+      previewModuleBannerTitle: 'முன்னோட்டப் பகுதி',
+      previewModuleBannerMessage:
+        'உங்கள் கணக்கு சரிபார்க்கப்பட்டு உள்நுழைந்துள்ளீர்கள். பின்தள இணைப்பு வரும் வரை இந்தப் பகுதி தெளிவாகக் குறிக்கப்பட்ட மாதிரித் தரவுகளைக் காட்டுகிறது.',
     },
     welcome: {
       greeting: 'உங்கள் கற்றல் வெளியிற்கு வரவேற்கிறோம்',
@@ -511,6 +539,9 @@ export const DASHBOARD_TRANSLATIONS: Record<LanguageCode, DashboardTranslation> 
       facultyDemoView: 'फ़ैकल्टी डेमो दृश्य',
       demoModeTitle: 'पूर्वावलोकन मोड',
       demoModeSubtitle: 'केवल नमूना डेटा · लॉग इन नहीं',
+      signedInTitle: 'साइन इन हैं',
+      signedInRoleStudent: 'छात्र खाता',
+      signedInRoleFaculty: 'फ़ैकल्टी खाता',
       items: {
         overview: 'अवलोकन',
         learning: 'मेरा अध्ययन',
@@ -529,6 +560,13 @@ export const DASHBOARD_TRANSLATIONS: Record<LanguageCode, DashboardTranslation> 
       sampleBannerTitle: 'प्रदर्शन दृश्य — लॉग इन नहीं हैं',
       sampleBannerMessage:
         'आप स्पष्ट रूप से चिह्नित नमूना डेटा के साथ ARIVUBRIDGE छात्र डैशबोर्ड देख रहे हैं। वास्तविक छात्र प्रोफ़ाइल, मूल्यांकन और AI मार्गदर्शन आगामी चरणों में FastAPI और PostgreSQL से जुड़ेंगे।',
+      liveAccountBadge: 'साइन इन हैं',
+      liveProfileBannerTitle: 'साइन इन हैं — वास्तविक प्रोफ़ाइल और नमूना अवलोकन',
+      liveProfileBannerMessage:
+        'आपका खाता, प्रोफ़ाइल और डायग्नोस्टिक मूल्यांकन PostgreSQL में सहेजे जाते हैं। नीचे दिए गए अध्ययन अवलोकन, LGF पूर्वावलोकन और हालिया गतिविधियाँ लाइव विश्लेषण जुड़ने तक स्पष्ट रूप से चिह्नित नमूना डेटा हैं।',
+      previewModuleBannerTitle: 'पूर्वावलोकन मॉड्यूल',
+      previewModuleBannerMessage:
+        'आपका खाता सत्यापित है और आप साइन इन हैं। लाइव बैकएंड एकीकरण पूरा होने तक यह मॉड्यूल स्पष्ट रूप से चिह्नित नमूना डेटा दिखाता है।',
     },
     welcome: {
       greeting: 'आपके अध्ययन स्थान में स्वागत है',

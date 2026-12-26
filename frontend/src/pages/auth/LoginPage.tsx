@@ -1,4 +1,4 @@
-import { AlertCircle, Info, Loader2, Lock, Mail, ShieldCheck } from 'lucide-react'
+import { AlertCircle, Loader2, Lock, Mail, ShieldCheck, UserPlus } from 'lucide-react'
 import { useEffect, useState, type FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { AuthLayout } from '../../components/auth/AuthLayout'
@@ -17,7 +17,15 @@ const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
 export function LoginPage() {
   const { t } = useLanguage()
-  const { login, isAuthenticated, role, errorCode: contextErrorCode, clearError } = useAuth()
+  const {
+    login,
+    completeStudentOnboarding,
+    session,
+    isAuthenticated,
+    role,
+    errorCode: contextErrorCode,
+    clearError,
+  } = useAuth()
   const navigate = useNavigate()
 
   const [values, setValues] = useState<LoginFormValues>({
@@ -28,7 +36,6 @@ export function LoginPage() {
   const [errorKeys, setErrorKeys] = useState<LoginErrorKeys>({})
   const [submitErrorCode, setSubmitErrorCode] = useState<AuthErrorCode | null>(null)
   const [isSubmitting, setIsSubmitting] = useState(false)
-  const [showForgotNotice, setShowForgotNotice] = useState(false)
 
   useEffect(() => {
     if (isAuthenticated && role) {
@@ -60,7 +67,6 @@ export function LoginPage() {
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
-    setShowForgotNotice(false)
     setSubmitErrorCode(null)
     clearError()
 
@@ -74,6 +80,24 @@ export function LoginPage() {
     setIsSubmitting(true)
     try {
       const outcome = await login(values.email, values.password)
+      if (outcome.status === 'authenticated') {
+        const destination =
+          outcome.user.role === 'faculty' ? '/faculty/dashboard' : '/dashboard'
+        navigate(destination, { replace: true })
+        return
+      }
+      setSubmitErrorCode(outcome.errorCode)
+    } finally {
+      setIsSubmitting(false)
+    }
+  }
+
+  const handleCompleteStudentSetup = async () => {
+    setSubmitErrorCode(null)
+    clearError()
+    setIsSubmitting(true)
+    try {
+      const outcome = await completeStudentOnboarding()
       if (outcome.status === 'authenticated') {
         const destination =
           outcome.user.role === 'faculty' ? '/faculty/dashboard' : '/dashboard'
@@ -159,48 +183,39 @@ export function LoginPage() {
             <span>{t.login.rememberMe}</span>
           </label>
 
-          <button
-            type="button"
-            aria-expanded={showForgotNotice}
-            onClick={() => setShowForgotNotice((prev) => !prev)}
-            className="cursor-pointer rounded text-sm font-medium text-royal-600 transition-colors hover:text-royal-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-royal-600"
+          <Link
+            to="/forgot-password"
+            className="rounded text-sm font-medium text-royal-600 transition-colors hover:text-royal-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-royal-600"
           >
             {t.login.forgotPassword}
-          </button>
+          </Link>
         </div>
-
-        {showForgotNotice && (
-          <div
-            role="status"
-            className="flex items-start gap-2.5 rounded-lg border border-violet-soft-100 bg-violet-soft-50 p-3.5 text-sm text-slate-700"
-          >
-            <Info
-              className="mt-0.5 h-4 w-4 shrink-0 text-violet-soft-600"
-              aria-hidden="true"
-            />
-            <div>
-              <p className="font-semibold text-navy-900">
-                {t.login.forgotPasswordTitle}
-              </p>
-              <p className="mt-0.5 text-xs leading-relaxed text-slate-600">
-                {t.login.forgotPasswordMessage}
-              </p>
-            </div>
-          </div>
-        )}
 
         {activeErrorCode && (
           <div
             role="alert"
-            className="flex items-start gap-2.5 rounded-lg border border-rose-200 bg-rose-50 p-3.5 text-sm text-rose-900"
+            className="flex flex-col gap-3 rounded-lg border border-rose-200 bg-rose-50 p-3.5 text-sm text-rose-900"
           >
-            <AlertCircle
-              className="mt-0.5 h-4 w-4 shrink-0 text-rose-600"
-              aria-hidden="true"
-            />
-            <p className="text-xs leading-relaxed">
-              {t.authErrors[activeErrorCode]}
-            </p>
+            <div className="flex items-start gap-2.5">
+              <AlertCircle
+                className="mt-0.5 h-4 w-4 shrink-0 text-rose-600"
+                aria-hidden="true"
+              />
+              <p className="text-xs leading-relaxed">
+                {t.authErrors[activeErrorCode]}
+              </p>
+            </div>
+            {activeErrorCode === 'not_provisioned' && session !== null && (
+              <button
+                type="button"
+                disabled={isSubmitting}
+                onClick={() => void handleCompleteStudentSetup()}
+                className="inline-flex min-h-9 w-fit cursor-pointer items-center gap-2 rounded-lg bg-royal-600 px-3.5 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-royal-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-royal-600 disabled:opacity-60"
+              >
+                <UserPlus className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>{t.access.completeStudentSetupButton}</span>
+              </button>
+            )}
           </div>
         )}
 
