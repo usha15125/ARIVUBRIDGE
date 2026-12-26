@@ -4,6 +4,11 @@ import type {
   StudentProvisionPayload,
   StudentProvisionResponse,
 } from '../types/auth'
+import type {
+  PersistedProfileCompletion,
+  PersistedStudentProfileResponse,
+  StudentProfileUpdatePayload,
+} from '../types/profile'
 
 export class ApiError extends Error {
   readonly status: number
@@ -141,4 +146,52 @@ export async function provisionStudentAccount(
     )
   }
   return data as StudentProvisionResponse
+}
+
+/** Fetches the authenticated student's own persisted profile from PostgreSQL. */
+export async function fetchMyStudentProfile(
+  accessToken: string,
+  signal?: AbortSignal,
+): Promise<PersistedStudentProfileResponse> {
+  return apiRequest<PersistedStudentProfileResponse>(
+    '/api/v1/students/me/profile',
+    {
+      method: 'GET',
+      accessToken,
+      signal,
+    },
+  )
+}
+
+/** Updates only the authenticated student's own editable profile fields. */
+export async function updateMyStudentProfile(
+  accessToken: string,
+  payload: StudentProfileUpdatePayload,
+  signal?: AbortSignal,
+): Promise<PersistedStudentProfileResponse> {
+  return apiRequest<PersistedStudentProfileResponse>(
+    '/api/v1/students/me/profile',
+    {
+      method: 'PUT',
+      accessToken,
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+      signal,
+    },
+  )
+}
+
+/** Fetches transparent completion metrics for the authenticated student's profile. */
+export async function fetchMyStudentProfileCompletion(
+  accessToken: string,
+  signal?: AbortSignal,
+): Promise<PersistedProfileCompletion> {
+  return apiRequest<PersistedProfileCompletion>(
+    '/api/v1/students/me/profile/completion',
+    {
+      method: 'GET',
+      accessToken,
+      signal,
+    },
+  )
 }

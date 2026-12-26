@@ -32,7 +32,7 @@ export interface StudentPersonalInfo {
   fullName: string
   email: string
   institution: string
-  academicYear: AcademicYearKey
+  academicYear: AcademicYearKey | ''
 }
 
 export interface StudentAcademicInfo {
@@ -50,10 +50,54 @@ export interface StudentLearningPreferences {
 }
 
 export interface StudentProfile {
-  isSampleData: true
+  isSampleData: boolean
   personal: StudentPersonalInfo
   academic: StudentAcademicInfo
   preferences: StudentLearningPreferences
+}
+
+/** Mirrors backend StudentProfileCompletionResponse. */
+export interface PersistedProfileCompletion {
+  completed_fields: string[]
+  missing_fields: string[]
+  completion_percent: number
+  is_complete: boolean
+  total_tracked_fields: number
+}
+
+/** Mirrors backend StudentProfileDetailResponse. */
+export interface PersistedStudentProfileResponse {
+  id: string
+  email: string
+  role: 'student'
+  is_active: boolean
+  full_name: string
+  institution: string | null
+  preferred_language: LanguageCode
+  academic_year: AcademicYearKey | null
+  degree: string | null
+  department: string | null
+  semester: string | null
+  subjects_of_interest: string[]
+  explanation_style: ExplanationStyle
+  learning_pace: LearningPace
+  accessibility_preferences: Record<string, boolean>
+  completion: PersistedProfileCompletion
+}
+
+/** Mirrors backend StudentProfileUpdateRequest (never sends id/role/email/is_active). */
+export interface StudentProfileUpdatePayload {
+  full_name?: string
+  institution?: string | null
+  preferred_language?: LanguageCode
+  academic_year?: AcademicYearKey | null
+  degree?: string | null
+  department?: string | null
+  semester?: string | null
+  subjects_of_interest?: string[]
+  explanation_style?: ExplanationStyle
+  learning_pace?: LearningPace
+  accessibility_preferences?: Partial<AccessibilityPreferences>
 }
 
 export type ProfileErrorField =

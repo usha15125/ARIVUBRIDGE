@@ -164,9 +164,16 @@ def test_supabase_auth_jwks_endpoint_reachable_when_configured() -> None:
 
 @pytest.mark.integration
 def test_auth_me_requires_authentication_live() -> None:
-    """Protected auth endpoints must reject unauthenticated requests with HTTP 401."""
+    """Protected auth and student profile endpoints must reject unauthenticated requests with HTTP 401."""
     client = TestClient(app)
-    for path in ("/api/v1/auth/me", "/api/v1/auth/student-check", "/api/v1/auth/faculty-check"):
+    for path in (
+        "/api/v1/auth/me",
+        "/api/v1/auth/student-check",
+        "/api/v1/auth/faculty-check",
+        "/api/v1/students/me/profile",
+        "/api/v1/students/me/profile/completion",
+    ):
         resp = client.get(path)
         assert resp.status_code == 401
         assert resp.headers.get("www-authenticate") == "Bearer"
+    assert client.put("/api/v1/students/me/profile", json={}).status_code == 401

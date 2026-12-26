@@ -1,4 +1,4 @@
-import { lazy, Suspense } from 'react'
+import { lazy, Suspense, useEffect, useState } from 'react'
 import { useParams } from 'react-router-dom'
 import { DashboardLayout } from '../../components/dashboard/DashboardLayout'
 import { LearningOverview } from '../../components/dashboard/LearningOverview'
@@ -8,8 +8,11 @@ import { RecentActivityList } from '../../components/dashboard/RecentActivityLis
 import { UpcomingSectionPanel } from '../../components/dashboard/UpcomingSectionPanel'
 import { WelcomeBanner } from '../../components/dashboard/WelcomeBanner'
 import { RouteLoadingFallback } from '../../components/ui/RouteLoadingFallback'
+import { useAuth } from '../../hooks/useAuth'
+import { fetchMyStudentProfile } from '../../services/apiClient'
 import { getStudentDashboardDemoData } from '../../services/dashboardService'
 import type { DashboardSectionId } from '../../types/dashboard'
+import type { PersistedStudentProfileResponse } from '../../types/profile'
 
 const DiagnosticAssessmentPage = lazy(() =>
   import('../assessment/DiagnosticAssessmentPage').then((m) => ({
@@ -75,12 +78,34 @@ export function StudentDashboardPage() {
   }>()
   const activeSection = subjectId ? 'assessment' : resolveSection(section)
   const data = getStudentDashboardDemoData()
+  const { session, user } = useAuth()
+  const [persistedProfile, setPersistedProfile] =
+    useState<PersistedStudentProfileResponse | null>(null)
+
+  useEffect(() => {
+    if (activeSection !== 'overview' || !session?.access_token) return
+    const controller = new AbortController()
+    void fetchMyStudentProfile(session.access_token, controller.signal)
+      .then((res) => {
+        if (!controller.signal.aborted) {
+          setPersistedProfile(res)
+        }
+      })
+      .catch(() => {
+        // Leave persistedProfile null so UI never fabricates real profile data.
+      })
+    return () => controller.abort()
+  }, [activeSection, session?.access_token])
 
   return (
     <DashboardLayout activeSection={activeSection}>
       {activeSection === 'overview' ? (
         <>
-          <WelcomeBanner profile={data.profile} />
+          <WelcomeBanner
+            profile={data.profile}
+            persistedProfile={persistedProfile}
+            authUser={user}
+          />
 
           <LearningOverview metrics={data.metrics} subjects={data.subjects} />
 

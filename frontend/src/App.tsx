@@ -28,6 +28,11 @@ const StudentDashboardPage = lazy(() =>
     default: m.StudentDashboardPage,
   })),
 )
+const StudentOnboardingPage = lazy(() =>
+  import('./pages/student/StudentOnboardingPage').then((m) => ({
+    default: m.StudentOnboardingPage,
+  })),
+)
 const FacultyDashboardPage = lazy(() =>
   import('./pages/faculty/FacultyDashboardPage').then((m) => ({
     default: m.FacultyDashboardPage,
@@ -186,6 +191,14 @@ function App() {
               <Route path="/" element={<WelcomePage />} />
               <Route path="/login" element={<LoginPage />} />
               <Route path="/register" element={<RegisterPage />} />
+              <Route
+                path="/onboarding"
+                element={
+                  <ProtectedRoute allowedRoles={['student']}>
+                    <StudentOnboardingPage />
+                  </ProtectedRoute>
+                }
+              />
               <Route
                 path="/dashboard"
                 element={

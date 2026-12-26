@@ -8,6 +8,7 @@ import {
   X,
 } from 'lucide-react'
 import { useLanguage } from '../../hooks/useLanguage'
+import { ONBOARDING_TRANSLATIONS } from '../../i18n/onboardingTranslations'
 import { PROFILE_TRANSLATIONS } from '../../i18n/profileTranslations'
 import { getProfileInitials } from '../../services/profileService'
 import type { StudentProfile } from '../../types/profile'
@@ -29,7 +30,13 @@ export function ProfileHeaderCard({
 }: ProfileHeaderCardProps) {
   const { language } = useLanguage()
   const pt = PROFILE_TRANSLATIONS[language]
+  const ot = ONBOARDING_TRANSLATIONS[language]
   const initials = getProfileInitials(profile.personal.fullName)
+  const degreeLabel = profile.academic.degree || ot.notProvided
+  const yearLabel = profile.personal.academicYear
+    ? pt.personal.academicYearOptions[profile.personal.academicYear]
+    : ot.notProvided
+  const institutionLabel = profile.personal.institution || ot.notProvided
 
   return (
     <section
@@ -61,7 +68,9 @@ export function ProfileHeaderCard({
             <div className="flex flex-wrap items-center gap-2">
               <span className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-2.5 py-0.5 text-xs font-medium text-progress-300 ring-1 ring-inset ring-white/15">
                 <Sparkles className="h-3 w-3" aria-hidden="true" />
-                {pt.header.sampleBadge}
+                {profile.isSampleData
+                  ? pt.header.sampleBadge
+                  : ot.persistedNoticeTitle}
               </span>
               {isEditing && (
                 <span className="inline-flex items-center rounded-full bg-violet-soft-600/30 px-2.5 py-0.5 text-xs font-medium text-violet-soft-100 ring-1 ring-inset ring-violet-soft-400/40">
@@ -88,8 +97,7 @@ export function ProfileHeaderCard({
                   aria-hidden="true"
                 />
                 <span>
-                  {profile.academic.degree} ·{' '}
-                  {pt.personal.academicYearOptions[profile.personal.academicYear]}
+                  {degreeLabel} · {yearLabel}
                 </span>
               </span>
               <span className="inline-flex items-center gap-1.5">
@@ -97,7 +105,7 @@ export function ProfileHeaderCard({
                   className="h-4 w-4 text-progress-300"
                   aria-hidden="true"
                 />
-                <span>{profile.personal.institution}</span>
+                <span>{institutionLabel}</span>
               </span>
             </div>
           </div>

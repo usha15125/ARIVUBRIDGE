@@ -1,5 +1,6 @@
 import { Building2, Calendar, ChevronDown, Mail, User } from 'lucide-react'
 import { useLanguage } from '../../hooks/useLanguage'
+import { ONBOARDING_TRANSLATIONS } from '../../i18n/onboardingTranslations'
 import { PROFILE_TRANSLATIONS } from '../../i18n/profileTranslations'
 import type {
   AcademicYearKey,
@@ -12,6 +13,7 @@ import { FormInput } from '../ui/FormInput'
 interface PersonalInfoCardProps {
   data: StudentPersonalInfo
   isEditing: boolean
+  emailReadOnly?: boolean
   errors: ProfileErrorMap
   onChange: (
     field: keyof StudentPersonalInfo,
@@ -31,11 +33,13 @@ const ACADEMIC_YEARS: AcademicYearKey[] = [
 export function PersonalInfoCard({
   data,
   isEditing,
+  emailReadOnly = false,
   errors,
   onChange,
 }: PersonalInfoCardProps) {
   const { language } = useLanguage()
   const pt = PROFILE_TRANSLATIONS[language]
+  const ot = ONBOARDING_TRANSLATIONS[language]
 
   return (
     <section
@@ -80,7 +84,8 @@ export function PersonalInfoCard({
             label={pt.personal.emailLabel}
             placeholder={pt.personal.emailPlaceholder}
             icon={<Mail className="h-4 w-4" />}
-            required
+            required={!emailReadOnly}
+            disabled={emailReadOnly}
             value={data.email}
             onChange={(e) => onChange('email', e.target.value, 'email')}
             error={errors.email ? pt.validation[errors.email] : undefined}
@@ -128,6 +133,7 @@ export function PersonalInfoCard({
                 onChange={(e) => onChange('academicYear', e.target.value)}
                 className="h-11 w-full appearance-none rounded-lg border border-slate-400/80 bg-white pl-10 pr-9 text-sm text-slate-900 transition-all duration-200 hover:border-slate-500 focus:border-royal-600 focus:outline-none focus:ring-2 focus:ring-royal-100"
               >
+                <option value="">{ot.notProvided}</option>
                 {ACADEMIC_YEARS.map((year) => (
                   <option key={year} value={year}>
                     {pt.personal.academicYearOptions[year]}
@@ -164,7 +170,11 @@ export function PersonalInfoCard({
               {pt.personal.institutionLabel}
             </dt>
             <dd className="mt-1 text-sm font-semibold text-navy-900">
-              {data.institution}
+              {data.institution || (
+                <span className="font-normal text-slate-400">
+                  {ot.notProvided}
+                </span>
+              )}
             </dd>
           </div>
           <div className="rounded-lg border border-slate-200/80 bg-slate-50/70 p-4">
@@ -172,7 +182,13 @@ export function PersonalInfoCard({
               {pt.personal.academicYearLabel}
             </dt>
             <dd className="mt-1 text-sm font-semibold text-navy-900">
-              {pt.personal.academicYearOptions[data.academicYear]}
+              {data.academicYear ? (
+                pt.personal.academicYearOptions[data.academicYear]
+              ) : (
+                <span className="font-normal text-slate-400">
+                  {ot.notProvided}
+                </span>
+              )}
             </dd>
           </div>
         </dl>
