@@ -12,6 +12,10 @@ import type {
   StudentProvisionResponse,
 } from '../types/auth'
 import type {
+  ApiConceptPathwayResponse,
+  ApiKnowledgeGraphResponse,
+} from '../types/knowledgeGraphApi'
+import type {
   ApiLgfHistoryItem,
   ApiLgfProfileResponse,
   ApiLgfRefreshResponse,
@@ -328,4 +332,41 @@ export async function refreshMyLgfSnapshots(
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({}),
   })
+}
+
+/** Fetches the authenticated student's personalized Knowledge Graph from FastAPI. */
+export async function fetchMyKnowledgeGraph(
+  accessToken: string,
+  params?: { subjectId?: string; topicId?: string; search?: string },
+  signal?: AbortSignal,
+): Promise<ApiKnowledgeGraphResponse> {
+  const qs = new URLSearchParams()
+  if (params?.subjectId) qs.set('subject_id', params.subjectId)
+  if (params?.topicId) qs.set('topic_id', params.topicId)
+  if (params?.search?.trim()) qs.set('search', params.search.trim())
+  const suffix = qs.toString() ? `?${qs.toString()}` : ''
+  return apiRequest<ApiKnowledgeGraphResponse>(
+    `/api/v1/knowledge-graph/me${suffix}`,
+    {
+      method: 'GET',
+      accessToken,
+      signal,
+    },
+  )
+}
+
+/** Fetches the prerequisite-first personalized learning pathway for one concept. */
+export async function fetchMyConceptPathway(
+  accessToken: string,
+  conceptId: string,
+  signal?: AbortSignal,
+): Promise<ApiConceptPathwayResponse> {
+  return apiRequest<ApiConceptPathwayResponse>(
+    `/api/v1/knowledge-graph/pathway/${encodeURIComponent(conceptId)}`,
+    {
+      method: 'GET',
+      accessToken,
+      signal,
+    },
+  )
 }

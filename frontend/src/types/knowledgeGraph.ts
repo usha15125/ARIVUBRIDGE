@@ -1,5 +1,5 @@
 import type { LocalizedText, SubjectId } from './assessment'
-import type { LgfConceptStatus } from './lgf'
+import type { EvidenceConfidence, LgfConceptStatus } from './lgf'
 
 export interface KnowledgeGraphNode {
   id: string
@@ -30,6 +30,10 @@ export interface SubjectKnowledgeGraph {
 
 export interface EnrichedGraphNode extends KnowledgeGraphNode {
   status: LgfConceptStatus
+  confidence?: EvidenceConfidence
+  topicName?: LocalizedText
+  isFoundational?: boolean
+  externalPrerequisiteIds?: string[]
   totalAttempts: number
   correctCount: number
   incorrectCount: number
@@ -45,6 +49,7 @@ export interface CycleValidationResult {
 
 export type LearningPathStepKind =
   | 'review_prerequisite'
+  | 'assess_prerequisite'
   | 'study_concept'
   | 'practice_questions'
   | 'reassess_concept'

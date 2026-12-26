@@ -70,6 +70,8 @@ export interface KnowledgeGraphTranslation {
     stepTitles: Record<LearningPathStepKind, string>
     stepDescriptions: Record<LearningPathStepKind, string>
     noPrereqsNeededNote: string
+    noPrereqsRequiredNote: string
+    prereqsNeedAttentionNote: string
     openAssessmentButton: string
   }
 }
@@ -173,6 +175,7 @@ export const KNOWLEDGE_GRAPH_TRANSLATIONS: Record<
       stepPrefix: 'Step',
       stepTitles: {
         review_prerequisite: 'Review prerequisite concept',
+        assess_prerequisite: 'Assess prerequisite concept',
         study_concept: 'Study target concept',
         practice_questions: 'Complete practice questions',
         reassess_concept: 'Reassess the concept',
@@ -180,6 +183,8 @@ export const KNOWLEDGE_GRAPH_TRANSLATIONS: Record<
       stepDescriptions: {
         review_prerequisite:
           'Refresh this foundational concept before moving forward (current evidence is not yet strong).',
+        assess_prerequisite:
+          'No assessment evidence exists yet for this prerequisite. Start with a short diagnostic check before advancing.',
         study_concept:
           'Focus on core definitions and worked examples for this concept.',
         practice_questions:
@@ -188,7 +193,11 @@ export const KNOWLEDGE_GRAPH_TRANSLATIONS: Record<
           'Run another diagnostic check later to update your Learning Gap Fingerprint.',
       },
       noPrereqsNeededNote:
-        'All earlier prerequisites inside this graph show strong evidence (or none are required), so you can start directly with the target concept.',
+        'All earlier prerequisites inside this graph show strong evidence, so you can start directly with the target concept.',
+      noPrereqsRequiredNote:
+        'No prerequisite concepts are required inside this graph, so you can start directly with the target concept.',
+      prereqsNeedAttentionNote:
+        'Some prerequisites still need assessment or review before progressing to the target concept.',
       openAssessmentButton: 'Practice Target Subject',
     },
   },
@@ -283,18 +292,24 @@ export const KNOWLEDGE_GRAPH_TRANSLATIONS: Record<
       stepPrefix: 'படி',
       stepTitles: {
         review_prerequisite: 'முன்நிபந்தனையை மீள்பார்வை செய்',
+        assess_prerequisite: 'முன்நிபந்தனையை மதிப்பிடு',
         study_concept: 'இலக்கு கருத்தைப் படி',
         practice_questions: 'பயிற்சி வினாக்களை நிறைவு செய்',
         reassess_concept: 'கருத்தை மீண்டும் மதிப்பிடு',
       },
       stepDescriptions: {
         review_prerequisite: 'முன்னோக்கிச் செல்லும் முன் இந்த அடிப்படைக் கருத்தைப் புதுப்பிக்கவும்.',
+        assess_prerequisite: 'இந்த முன்நிபந்தனைக்கு இன்னும் மதிப்பீட்டுச் சான்று இல்லை. முன்னேறும் முன் ஒரு குறுகிய கண்டறிதல் மதிப்பீட்டை எழுதுங்கள்.',
         study_concept: 'முக்கிய வரையறைகள் மற்றும் உதாரணங்களில் கவனம் செலுத்துங்கள்.',
         practice_questions: '2–3 அடிப்படை மற்றும் நடுத்தர வினாக்களில் பயிற்சி செய்யுங்கள்.',
         reassess_concept: 'உங்கள் LGF-ஐ புதுப்பிக்க பின்னர் மற்றொரு மதிப்பீட்டை எழுதுங்கள்.',
       },
       noPrereqsNeededNote:
-        'இந்த வரைபடத்தின் முந்தைய முன்நிபந்தனைகளில் வலுவான சான்று உள்ளதால் நேரடியாக இலக்கு கருத்திலிருந்து தொடங்கலாம்.',
+        'இந்த வரைபடத்தின் முந்தைய முன்நிபந்தனைகளில் வலுவான சான்று உள்ளது; நேரடியாக இலக்கு கருத்திலிருந்து தொடங்கலாம்.',
+      noPrereqsRequiredNote:
+        'இந்த வரைபடத்தில் முன்நிபந்தனைக் கருத்துகள் ஏதுமில்லை; நேரடியாக இலக்கு கருத்திலிருந்து தொடங்கலாம்.',
+      prereqsNeedAttentionNote:
+        'இலக்கு கருத்திற்குச் செல்லும் முன் சில முன்நிபந்தனைகளுக்கு இன்னும் மதிப்பீடு அல்லது மீள்பார்வை தேவைப்படுகிறது.',
       openAssessmentButton: 'இலக்கு பாடத்தைப் பயிற்சி செய்',
     },
   },
@@ -389,18 +404,24 @@ export const KNOWLEDGE_GRAPH_TRANSLATIONS: Record<
       stepPrefix: 'चरण',
       stepTitles: {
         review_prerequisite: 'पूर्व-आवश्यकता दोहराएँ',
+        assess_prerequisite: 'पूर्व-आवश्यकता का मूल्यांकन करें',
         study_concept: 'लक्ष्य अवधारणा पढ़ें',
         practice_questions: 'अभ्यास प्रश्न हल करें',
         reassess_concept: 'पुनः मूल्यांकन करें',
       },
       stepDescriptions: {
         review_prerequisite: 'आगे बढ़ने से पहले इस बुनियादी अवधारणा को दोबारा देखें।',
+        assess_prerequisite: 'इस पूर्व-आवश्यकता के लिए अभी कोई मूल्यांकन साक्ष्य नहीं है। आगे बढ़ने से पहले एक संक्षिप्त जाँच करें।',
         study_concept: 'मुख्य परिभाषाओं और हल किए गए उदाहरणों पर ध्यान दें।',
         practice_questions: '2–3 बुनियादी और मध्यम प्रश्नों का अभ्यास करें।',
         reassess_concept: 'अपना LGF अपडेट करने के लिए बाद में एक और जाँच करें।',
       },
       noPrereqsNeededNote:
-        'इस ग्राफ़ की पिछली पूर्व-आवश्यकताओं में मज़बूत साक्ष्य है, इसलिए आप सीधे लक्ष्य अवधारणा से शुरू कर सकते हैं।',
+        'इस ग्राफ़ की सभी पूर्व-आवश्यकताओं में मज़बूत साक्ष्य है, इसलिए आप सीधे लक्ष्य अवधारणा से शुरू कर सकते हैं।',
+      noPrereqsRequiredNote:
+        'इस ग्राफ़ में कोई पूर्व-आवश्यक अवधारणा आवश्यक नहीं है, इसलिए आप सीधे लक्ष्य अवधारणा से शुरू कर सकते हैं।',
+      prereqsNeedAttentionNote:
+        'लक्ष्य अवधारणा पर आगे बढ़ने से पहले कुछ पूर्व-आवश्यकताओं को अभी मूल्यांकन या समीक्षा की आवश्यकता है।',
       openAssessmentButton: 'लक्ष्य विषय का अभ्यास करें',
     },
   },

@@ -60,7 +60,10 @@ export function DashboardLayout({
 
   const isLiveSession = isAuthenticated && user !== null
   const isLiveBackendSection =
-    activeSection === 'assessment' || activeSection === 'profile'
+    activeSection === 'assessment' ||
+    activeSection === 'profile' ||
+    activeSection === 'lgf' ||
+    activeSection === 'knowledge-graph'
   const showBanner = !isLiveSession || !isLiveBackendSection
 
   const handleLogout = async () => {

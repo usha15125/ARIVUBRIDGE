@@ -234,3 +234,5 @@ def test_auth_me_requires_authentication_live() -> None:
     assert client.get("/api/v1/lgf/prerequisites").status_code == 401
     assert client.get("/api/v1/lgf/history").status_code == 401
     assert client.post("/api/v1/lgf/refresh", json={}).status_code == 401
+    assert client.get("/api/v1/knowledge-graph/me").status_code == 401
+    assert client.get("/api/v1/knowledge-graph/pathway/stat_prob_complement").status_code == 401

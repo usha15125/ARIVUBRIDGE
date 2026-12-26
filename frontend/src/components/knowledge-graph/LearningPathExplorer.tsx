@@ -7,17 +7,20 @@ import type {
   LearningPathStep,
   LearningPathStepKind,
 } from '../../types/knowledgeGraph'
+import type { LgfConceptStatus } from '../../types/lgf'
 
 interface LearningPathExplorerProps {
   nodes: EnrichedGraphNode[]
   targetNodeId: string
   steps: LearningPathStep[]
+  directPrerequisites?: Array<{ status: LgfConceptStatus }>
   onSelectTarget: (nodeId: string) => void
 }
 
 const STEP_BADGE_MAP: Record<LearningPathStepKind, string> = {
   review_prerequisite:
     'border-violet-soft-100 bg-violet-soft-50 text-violet-soft-700',
+  assess_prerequisite: 'border-amber-200 bg-amber-50 text-amber-800',
   study_concept: 'border-royal-100 bg-royal-50 text-royal-700',
   practice_questions: 'border-progress-100 bg-progress-50 text-progress-700',
   reassess_concept: 'border-slate-200 bg-slate-100 text-slate-700',
@@ -27,11 +30,22 @@ export function LearningPathExplorer({
   nodes,
   targetNodeId,
   steps,
+  directPrerequisites = [],
   onSelectTarget,
 }: LearningPathExplorerProps) {
   const { language } = useLanguage()
   const kt = KNOWLEDGE_GRAPH_TRANSLATIONS[language]
-  const hasPrereqStep = steps.some((step) => step.kind === 'review_prerequisite')
+  const prereqSteps = steps.filter(
+    (step) =>
+      !step.isTarget &&
+      (step.kind === 'review_prerequisite' ||
+        step.kind === 'assess_prerequisite'),
+  )
+  const hasUnmetPrereq =
+    prereqSteps.some((step) => step.status !== 'strong_evidence') ||
+    directPrerequisites.some((prereq) => prereq.status !== 'strong_evidence')
+  const hasAnyPrereq =
+    directPrerequisites.length > 0 || prereqSteps.length > 0
   const targetNode = nodes.find((node) => node.id === targetNodeId)
 
   return (
@@ -90,7 +104,15 @@ export function LearningPathExplorer({
         <p className="leading-relaxed">{kt.pathExplorer.cautionNote}</p>
       </div>
 
-      {!hasPrereqStep && (
+      {hasUnmetPrereq ? (
+        <p className="mt-4 rounded-lg border border-amber-200 bg-amber-50/80 px-3.5 py-2.5 text-xs font-medium text-amber-900">
+          {kt.pathExplorer.prereqsNeedAttentionNote}
+        </p>
+      ) : !hasAnyPrereq ? (
+        <p className="mt-4 rounded-lg border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-xs font-medium text-slate-700">
+          {kt.pathExplorer.noPrereqsRequiredNote}
+        </p>
+      ) : (
         <p className="mt-4 rounded-lg border border-progress-100 bg-progress-50/70 px-3.5 py-2.5 text-xs font-medium text-progress-700">
           {kt.pathExplorer.noPrereqsNeededNote}
         </p>

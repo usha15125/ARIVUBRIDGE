@@ -3,13 +3,17 @@ import { Link } from 'react-router-dom'
 import { ASSESSMENT_SUBJECTS } from '../../data/assessmentQuestionBank'
 import { useLanguage } from '../../hooks/useLanguage'
 import { KNOWLEDGE_GRAPH_TRANSLATIONS } from '../../i18n/knowledgeGraphTranslations'
+import { LGF_TRANSLATIONS } from '../../i18n/lgfTranslations'
+import { PERSISTENT_KNOWLEDGE_GRAPH_TRANSLATIONS } from '../../i18n/persistentKnowledgeGraphTranslations'
 import type { EnrichedGraphNode } from '../../types/knowledgeGraph'
+import type { ApiConceptSummaryRef } from '../../types/knowledgeGraphApi'
 import type { LgfConceptStatus } from '../../types/lgf'
 
 interface ConceptDetailPanelProps {
   node: EnrichedGraphNode | null
   prerequisites: EnrichedGraphNode[]
   dependents: EnrichedGraphNode[]
+  suggestedNextConcept?: ApiConceptSummaryRef | null
   onSelectNode: (nodeId: string) => void
 }
 
@@ -25,10 +29,13 @@ export function ConceptDetailPanel({
   node,
   prerequisites,
   dependents,
+  suggestedNextConcept,
   onSelectNode,
 }: ConceptDetailPanelProps) {
   const { language } = useLanguage()
   const kt = KNOWLEDGE_GRAPH_TRANSLATIONS[language]
+  const lt = LGF_TRANSLATIONS[language]
+  const pkt = PERSISTENT_KNOWLEDGE_GRAPH_TRANSLATIONS[language]
 
   if (!node) {
     return (
@@ -66,6 +73,11 @@ export function ConceptDetailPanel({
             {kt.legend.crossSubjectBadge}
           </span>
         )}
+        {node.isFoundational && (
+          <span className="rounded-full border border-progress-100 bg-progress-50 px-2.5 py-0.5 text-[11px] font-medium text-progress-700">
+            {pkt.foundationalBadge}
+          </span>
+        )}
       </div>
 
       <h3
@@ -76,6 +88,7 @@ export function ConceptDetailPanel({
       </h3>
       <p className="mt-0.5 text-xs font-medium text-slate-500">
         {kt.detail.subjectLabel}: {subject?.title[language] ?? node.subjectId}
+        {node.topicName ? ` · ${node.topicName[language]}` : ''}
       </p>
 
       <p className="mt-3 text-sm leading-relaxed text-slate-600">
@@ -106,6 +119,14 @@ export function ConceptDetailPanel({
                 </div>
               )}
             </div>
+            {node.confidence && (
+              <p className="text-xs text-slate-600">
+                <span className="font-semibold text-navy-900">
+                  {pkt.confidenceLabel}:
+                </span>{' '}
+                {lt.confidenceLevels[node.confidence]}
+              </p>
+            )}
             {!node.hasSufficientEvidence && (
               <p className="text-[11px] leading-relaxed text-royal-700">
                 {kt.detail.insufficientAccuracyNote}
@@ -173,7 +194,25 @@ export function ConceptDetailPanel({
         <p className="mt-1 text-xs leading-relaxed text-slate-700">
           {kt.detail.recommendedByStatus[node.status]}
         </p>
+        {suggestedNextConcept && suggestedNextConcept.concept_id !== node.id && (
+          <button
+            type="button"
+            onClick={() => onSelectNode(suggestedNextConcept.concept_id)}
+            className="mt-2.5 inline-flex cursor-pointer items-center gap-1 rounded-md border border-royal-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-royal-700 transition-colors hover:bg-royal-50"
+          >
+            <span>
+              {pkt.suggestedNextLabel}: {suggestedNextConcept.concept_label[language]}
+            </span>
+            <ArrowRight className="h-3 w-3" aria-hidden="true" />
+          </button>
+        )}
       </div>
+
+      {node.externalPrerequisiteIds && node.externalPrerequisiteIds.length > 0 && (
+        <p className="mt-3 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-[11px] leading-relaxed text-slate-600">
+          {pkt.externalPrereqNote}
+        </p>
+      )}
 
       <p className="mt-3 flex items-start gap-1.5 text-[11px] leading-relaxed text-slate-500">
         <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />

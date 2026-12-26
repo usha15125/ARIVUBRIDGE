@@ -140,7 +140,9 @@ function renderStudentDashboard() {
   )
 }
 
-function renderLayoutOnly(section: 'overview' | 'profile' | 'assessment' | 'lgf') {
+function renderLayoutOnly(
+  section: 'overview' | 'profile' | 'assessment' | 'lgf' | 'knowledge-graph' | 'mentor',
+) {
   return render(
     <LanguageProvider>
       <AuthProvider>
@@ -194,16 +196,19 @@ describe('Dashboard Authenticated vs Demo Mode', () => {
     expect(screen.getAllByText(/sample data/i).length).toBeGreaterThanOrEqual(2)
   })
 
-  it('hides the redundant layout banner on live backend sections (profile/assessment) and shows Preview Module on pending sections', async () => {
-    const { unmount } = renderLayoutOnly('profile')
-    await waitFor(() => {
-      expect(screen.getByText('ananya@gmail.com')).toBeInTheDocument()
-    })
-    expect(screen.queryByRole('status')).not.toBeInTheDocument()
-    expect(screen.queryByText(/not logged in/i)).not.toBeInTheDocument()
-    unmount()
+  it('hides the redundant layout banner on live backend sections (profile/assessment/lgf/knowledge-graph) and shows Preview Module on pending sections', async () => {
+    for (const liveSection of ['profile', 'assessment', 'lgf', 'knowledge-graph'] as const) {
+      const { unmount } = renderLayoutOnly(liveSection)
+      await waitFor(() => {
+        expect(screen.getByText('ananya@gmail.com')).toBeInTheDocument()
+      })
+      expect(screen.queryByRole('status')).not.toBeInTheDocument()
+      expect(screen.queryByText(/preview module/i)).not.toBeInTheDocument()
+      expect(screen.queryByText(/not logged in/i)).not.toBeInTheDocument()
+      unmount()
+    }
 
-    renderLayoutOnly('lgf')
+    renderLayoutOnly('mentor')
     await waitFor(() => {
       expect(screen.getByText(/preview module/i)).toBeInTheDocument()
     })
