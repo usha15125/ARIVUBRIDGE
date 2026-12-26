@@ -6,6 +6,7 @@ Includes:
 - **Phase 12:** Modular FastAPI foundation, Pydantic Settings, CORS, logging, and health endpoints.
 - **Phase 13:** SQLAlchemy 2.x + `psycopg` 3 PostgreSQL integration with enforced SSL, `pgvector` schema support (no fake embeddings), Alembic migrations, and `GET /api/v1/health/database`.
 - **Phase 14:** Supabase Auth JWT verification via asymmetric JWKS signing keys (`ES256`, `RS256`, `EdDSA`) and RBAC dependencies (`get_current_user`, `require_student`, `require_faculty`).
+- **Phase 16:** Secure, idempotent student provisioning endpoint (`POST /api/v1/auth/provision-student`) with strict least-privilege role enforcement and minimal initial `student_profiles` creation.
 
 ## Setup (Windows PowerShell)
 
@@ -45,6 +46,7 @@ Available endpoints:
 - `GET /api/v1/health` — Versioned service health check
 - `GET /api/v1/health/database` — Read-only PostgreSQL, SSL, `pgvector`, and Alembic revision check
 - `GET /api/v1/auth/me` — Authenticated user profile (requires valid Supabase Auth Bearer JWT)
+- `POST /api/v1/auth/provision-student` — Idempotently provisions a `student` account in `public.users` + minimal `student_profiles` using verified JWT UUID and email (rejects `role` overrides)
 - `GET /api/v1/auth/student-check` — Student-only RBAC verification endpoint
 - `GET /api/v1/auth/faculty-check` — Faculty-only RBAC verification endpoint
 - `GET /docs` — Swagger UI interactive docs
@@ -65,6 +67,13 @@ ARIVUBRIDGE uses **Supabase Auth** as its identity provider. FastAPI verifies Su
 3. Never expose Supabase **service-role keys** in frontend code.
 4. Application roles (`student`, `faculty`) are read exclusively from the PostgreSQL `users` table by Supabase Auth user UUID (`sub`), never from client-editable `user_metadata`.
 5. Note: `require_admin` is intentionally not defined because the current `users` schema supports only `'student'` and `'faculty'`.
+
+## Secure Faculty Provisioning Design (Restricted)
+
+Public faculty registration is **intentionally disabled**. Because the current schema has no administrator role or signed invitation table:
+- Do **not** add a public endpoint or hardcoded admin password to grant `faculty` access.
+- For controlled development/pilot onboarding, an authorized maintainer creates the user in **Supabase Auth** first, then inserts the matching row in `public.users` with `id = auth.users.id` and `role = 'faculty'` (via Supabase Dashboard SQL Editor or an audited server-side CLI script using the database connection).
+- Future production approach: introduce an explicit `faculty_invitations` table (single-use expiring hashed token tied to institutional email, created by a dedicated privileged admin workflow) or an SSO/institutional directory integration before exposing any self-service faculty onboarding UI.
 
 ## Database Migrations (Alembic)
 

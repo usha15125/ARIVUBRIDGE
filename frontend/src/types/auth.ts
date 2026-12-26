@@ -64,6 +64,23 @@ export interface AuthenticatedUser {
   student_profile: StudentProfileSummary | null
 }
 
+/** Safe student onboarding metadata sent to POST /api/v1/auth/provision-student.
+ *  Never includes a role field; backend strictly assigns ``student``. */
+export interface StudentProvisionPayload {
+  full_name?: string | null
+  institution?: string | null
+  academic_year?: Exclude<AcademicYearOption, ''> | null
+  preferred_language?: LanguageCode
+}
+
+/** Mirrors backend app/schemas/auth.py StudentProvisionResponse. */
+export interface StudentProvisionResponse {
+  status: 'created' | 'existing'
+  created: boolean
+  message: string
+  user: AuthenticatedUser
+}
+
 export type AuthStatus =
   | 'loading'
   | 'unauthenticated'

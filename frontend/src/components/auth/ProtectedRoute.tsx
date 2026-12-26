@@ -1,4 +1,4 @@
-import { ArrowRight, LogOut, RefreshCw, ShieldAlert } from 'lucide-react'
+import { ArrowRight, LogOut, RefreshCw, ShieldAlert, UserPlus } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { Link, Navigate, useLocation } from 'react-router-dom'
 import { useAuth } from '../../hooks/useAuth'
@@ -15,7 +15,15 @@ export function ProtectedRoute({
   allowedRoles,
   children,
 }: ProtectedRouteProps) {
-  const { status, user, role, errorCode, logout, refreshUser } = useAuth()
+  const {
+    status,
+    user,
+    role,
+    errorCode,
+    logout,
+    refreshUser,
+    completeStudentOnboarding,
+  } = useAuth()
   const { t } = useLanguage()
   const location = useLocation()
 
@@ -56,10 +64,24 @@ export function ProtectedRoute({
             {errorMsg}
           </p>
           <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
+            {errorCode === 'not_provisioned' && (
+              <button
+                type="button"
+                onClick={() => void completeStudentOnboarding()}
+                className="inline-flex min-h-10 cursor-pointer items-center gap-2 rounded-lg bg-royal-600 px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-royal-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-royal-600"
+              >
+                <UserPlus className="h-4 w-4" aria-hidden="true" />
+                <span>{t.access.completeStudentSetupButton}</span>
+              </button>
+            )}
             <button
               type="button"
               onClick={() => void refreshUser()}
-              className="inline-flex min-h-10 cursor-pointer items-center gap-2 rounded-lg bg-royal-600 px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-royal-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-royal-600"
+              className={`inline-flex min-h-10 cursor-pointer items-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-royal-600 ${
+                errorCode === 'not_provisioned'
+                  ? 'border border-slate-300 bg-white text-navy-900 hover:bg-slate-50'
+                  : 'bg-royal-600 text-white hover:bg-royal-700'
+              }`}
             >
               <RefreshCw className="h-4 w-4" aria-hidden="true" />
               <span>{t.access.retryButton}</span>

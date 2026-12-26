@@ -1,5 +1,9 @@
 import { getApiBaseUrl } from '../config/env'
-import type { AuthenticatedUser } from '../types/auth'
+import type {
+  AuthenticatedUser,
+  StudentProvisionPayload,
+  StudentProvisionResponse,
+} from '../types/auth'
 
 export class ApiError extends Error {
   readonly status: number
@@ -106,4 +110,35 @@ export async function fetchCurrentUser(
     )
   }
   return data
+}
+
+/**
+ * Calls FastAPI POST /api/v1/auth/provision-student using the verified Supabase
+ * access token. Never sends a role field; backend strictly assigns ``student``
+ * for new accounts and preserves existing faculty accounts.
+ */
+export async function provisionStudentAccount(
+  accessToken: string,
+  payload: StudentProvisionPayload = {},
+  signal?: AbortSignal,
+): Promise<StudentProvisionResponse> {
+  const data = await apiRequest<unknown>('/api/v1/auth/provision-student', {
+    method: 'POST',
+    accessToken,
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+    signal,
+  })
+  if (
+    !data ||
+    typeof data !== 'object' ||
+    !isValidAuthenticatedUser((data as Partial<StudentProvisionResponse>).user)
+  ) {
+    throw new ApiError(
+      502,
+      'INVALID_PROVISION_RESPONSE',
+      'Unexpected provisioning response from backend.',
+    )
+  }
+  return data as StudentProvisionResponse
 }

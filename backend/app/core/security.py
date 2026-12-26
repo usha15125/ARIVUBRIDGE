@@ -60,6 +60,7 @@ class VerifiedTokenClaims:
     audience: str
     supabase_role: str
     email: Optional[str] = None
+    email_verified: Optional[bool] = None
     session_id: Optional[str] = None
 
 
@@ -216,7 +217,9 @@ class SupabaseJWTVerifier:
             )
 
         raw_email = payload.get("email")
-        email = raw_email if isinstance(raw_email, str) and raw_email.strip() else None
+        email = raw_email.strip().lower() if isinstance(raw_email, str) and raw_email.strip() else None
+        raw_email_verified = payload.get("email_verified")
+        email_verified = raw_email_verified if isinstance(raw_email_verified, bool) else None
         raw_sid = payload.get("session_id")
         session_id = raw_sid if isinstance(raw_sid, str) and raw_sid.strip() else None
 
@@ -226,5 +229,6 @@ class SupabaseJWTVerifier:
             audience=self._settings.supabase_jwt_audience,
             supabase_role=supabase_role,
             email=email,
+            email_verified=email_verified,
             session_id=session_id,
         )

@@ -105,12 +105,14 @@ export interface AuthTranslation {
     emailVerificationMessage: string
     provisioningPendingTitle: string
     provisioningPendingMessage: string
+    retryProvisioningButton: string
   }
   authErrors: Record<AuthErrorCode, string>
   access: {
     verifyingSession: string
     verificationFailedTitle: string
     retryButton: string
+    completeStudentSetupButton: string
     deniedTitle: string
     deniedMessage: string
     currentRoleLabel: string
@@ -243,6 +245,7 @@ export const AUTH_TRANSLATIONS: Record<LanguageCode, AuthTranslation> = {
       provisioningPendingTitle: 'Account Provisioning Pending',
       provisioningPendingMessage:
         'Your Supabase Auth account was created, but your ARIVUBRIDGE backend profile is not provisioned yet. Dashboard access will unlock once backend provisioning completes.',
+      retryProvisioningButton: 'Retry Account Setup',
     },
     authErrors: {
       config_missing:
@@ -270,6 +273,7 @@ export const AUTH_TRANSLATIONS: Record<LanguageCode, AuthTranslation> = {
       verifyingSession: 'Verifying your session and permissions…',
       verificationFailedTitle: 'Unable to Verify Access',
       retryButton: 'Try Again',
+      completeStudentSetupButton: 'Complete Student Setup',
       deniedTitle: 'Access Denied',
       deniedMessage:
         'Your verified account role does not have permission to open this workspace.',
@@ -404,6 +408,7 @@ export const AUTH_TRANSLATIONS: Record<LanguageCode, AuthTranslation> = {
       provisioningPendingTitle: 'கணக்கு ஒதுக்கீடு நிலுவையில் உள்ளது',
       provisioningPendingMessage:
         'உங்கள் Supabase கணக்கு உருவாக்கப்பட்டது, ஆனால் ARIVUBRIDGE பின்தளச் சுயவிவரம் இன்னும் அமைக்கப்படவில்லை. ஒதுக்கீடு முடிந்த பின் டாஷ்போர்டு அணுகல் கிடைக்கும்.',
+      retryProvisioningButton: 'கணக்கு அமைப்பை மீண்டும் முயற்சிக்கவும்',
     },
     authErrors: {
       config_missing:
@@ -431,6 +436,7 @@ export const AUTH_TRANSLATIONS: Record<LanguageCode, AuthTranslation> = {
       verifyingSession: 'உங்கள் அமர்வு மற்றும் அனுமதிகள் சரிபார்க்கப்படுகின்றன…',
       verificationFailedTitle: 'அணுகலைச் சரிபார்க்க முடியவில்லை',
       retryButton: 'மீண்டும் முயற்சிக்கவும்',
+      completeStudentSetupButton: 'மாணவர் அமைப்பை முடிக்கவும்',
       deniedTitle: 'அணுகல் மறுக்கப்பட்டது',
       deniedMessage:
         'இந்தப் பகுதியைத் திறக்க உங்கள் சரிபார்க்கப்பட்ட கணக்குப் பங்கிற்கு அனுமதி இல்லை.',
@@ -565,6 +571,7 @@ export const AUTH_TRANSLATIONS: Record<LanguageCode, AuthTranslation> = {
       provisioningPendingTitle: 'खाता प्रावधान लंबित है',
       provisioningPendingMessage:
         'आपका Supabase खाता बन गया है, लेकिन आपकी ARIVUBRIDGE बैकएंड प्रोफ़ाइल अभी प्रोविज़न नहीं हुई है। प्रावधान पूरा होने पर डैशबोर्ड एक्सेस मिल जाएगा।',
+      retryProvisioningButton: 'खाता सेटअप पुनः प्रयास करें',
     },
     authErrors: {
       config_missing:
@@ -592,6 +599,7 @@ export const AUTH_TRANSLATIONS: Record<LanguageCode, AuthTranslation> = {
       verifyingSession: 'आपका सत्र और अनुमतियाँ सत्यापित की जा रही हैं…',
       verificationFailedTitle: 'पहुँच सत्यापित नहीं हो सकी',
       retryButton: 'पुनः प्रयास करें',
+      completeStudentSetupButton: 'छात्र सेटअप पूरा करें',
       deniedTitle: 'पहुँच अस्वीकृत',
       deniedMessage:
         'आपकी सत्यापित खाता भूमिका को इस कार्यक्षेत्र को खोलने की अनुमति नहीं है।',

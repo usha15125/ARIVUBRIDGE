@@ -8,6 +8,7 @@ import type {
   AuthStatus,
   AuthenticatedUser,
   RegisterFormValues,
+  StudentProvisionPayload,
 } from '../types/auth'
 
 export interface AuthContextValue {
@@ -23,6 +24,9 @@ export interface AuthContextValue {
   registerStudent: (
     values: RegisterFormValues,
   ) => Promise<AuthRegistrationOutcome>
+  completeStudentOnboarding: (
+    payload?: StudentProvisionPayload,
+  ) => Promise<AuthLoginOutcome>
   logout: () => Promise<void>
   refreshUser: () => Promise<void>
   clearError: () => void

@@ -1,4 +1,4 @@
-"""Safe Pydantic v2 response schemas for authentication and RBAC endpoints.
+"""Safe Pydantic v2 schemas for authentication, student provisioning, and RBAC.
 
 Never expose password hashes, raw JWTs, signing keys, or internal secrets.
 """
@@ -6,9 +6,11 @@ Never expose password hashes, raw JWTs, signing keys, or internal secrets.
 import uuid
 from typing import Any, Literal, Optional
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 ApplicationRole = Literal["student", "faculty"]
+SupportedLanguage = Literal["en", "ta", "hi"]
+AcademicYearValue = Literal["year_1", "year_2", "year_3", "year_4", "postgraduate"]
 
 
 class StudentProfileSummary(BaseModel):
@@ -39,6 +41,40 @@ class AuthenticatedUserResponse(BaseModel):
     preferred_language: str
     is_active: bool
     student_profile: Optional[StudentProfileSummary] = None
+
+
+class StudentProvisionRequest(BaseModel):
+    """Optional non-privileged onboarding metadata for student provisioning.
+
+    Security:
+    - ``extra="forbid"`` rejects unexpected fields such as ``role`` or ``is_active``.
+    - User identity (UUID) and email are ALWAYS sourced from the verified JWT.
+    - New accounts created via public provisioning ALWAYS receive ``role="student"``.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    full_name: Optional[str] = Field(default=None, max_length=160)
+    institution: Optional[str] = Field(default=None, max_length=200)
+    academic_year: Optional[AcademicYearValue] = None
+    preferred_language: SupportedLanguage = "en"
+
+    @field_validator("full_name", "institution", mode="before")
+    @classmethod
+    def normalize_optional_text(cls, value: object) -> object:
+        if isinstance(value, str):
+            trimmed = value.strip()
+            return trimmed or None
+        return value
+
+
+class StudentProvisionResponse(BaseModel):
+    """Result returned by POST /api/v1/auth/provision-student."""
+
+    status: Literal["created", "existing"]
+    created: bool
+    message: str
+    user: AuthenticatedUserResponse
 
 
 class RoleAccessCheckResponse(BaseModel):

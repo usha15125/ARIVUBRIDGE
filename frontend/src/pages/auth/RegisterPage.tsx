@@ -71,7 +71,7 @@ function getPasswordStrength(password: string): {
 
 export function RegisterPage() {
   const { language, setLanguage, t } = useLanguage()
-  const { registerStudent, clearError } = useAuth()
+  const { registerStudent, completeStudentOnboarding, clearError } = useAuth()
   const navigate = useNavigate()
 
   const [values, setValues] = useState<RegisterFormValues>({
@@ -174,6 +174,29 @@ export function RegisterPage() {
         return
       }
       setSubmitErrorCode(outcome.errorCode)
+    } finally {
+      setIsSubmitting(false)
+    }
+  }
+
+  const handleRetryProvisioning = async () => {
+    setSubmitErrorCode(null)
+    clearError()
+    setIsSubmitting(true)
+    try {
+      const outcome = await completeStudentOnboarding({
+        full_name: values.fullName.trim() || null,
+        institution: values.institution.trim() || null,
+        academic_year: values.academicYear || null,
+        preferred_language: values.preferredLanguage,
+      })
+      if (outcome.status === 'authenticated') {
+        const destination =
+          outcome.user.role === 'faculty' ? '/faculty/dashboard' : '/dashboard'
+        navigate(destination, { replace: true })
+        return
+      }
+      setNotice({ kind: 'provisioning_pending', errorCode: outcome.errorCode })
     } finally {
       setIsSubmitting(false)
     }
@@ -459,13 +482,24 @@ export function RegisterPage() {
               className="mt-0.5 h-4 w-4 shrink-0 text-amber-700"
               aria-hidden="true"
             />
-            <div>
+            <div className="space-y-2">
               <p className="font-semibold">
                 {t.register.provisioningPendingTitle}
               </p>
-              <p className="mt-0.5 text-xs leading-relaxed">
+              <p className="text-xs leading-relaxed">
                 {t.register.provisioningPendingMessage}
               </p>
+              <p className="text-xs font-medium text-amber-900">
+                {t.authErrors[notice.errorCode]}
+              </p>
+              <button
+                type="button"
+                disabled={isSubmitting}
+                onClick={() => void handleRetryProvisioning()}
+                className="inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-lg border border-amber-300 bg-white px-3 py-1.5 text-xs font-semibold text-amber-950 transition-colors hover:bg-amber-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-royal-600 disabled:opacity-60"
+              >
+                {t.register.retryProvisioningButton}
+              </button>
             </div>
           </div>
         )}

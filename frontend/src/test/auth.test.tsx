@@ -19,6 +19,7 @@ const mockRegisterStudentAccount = vi.fn()
 const mockSignOutAccount = vi.fn()
 const mockSubscribe = vi.fn()
 const mockFetchCurrentUser = vi.fn()
+const mockProvisionStudentAccount = vi.fn()
 
 vi.mock('../config/env', () => ({
   isSupabaseConfigured: () => mockIsConfigured(),
@@ -34,6 +35,8 @@ vi.mock('../services/apiClient', async (importOriginal) => {
   return {
     ...actual,
     fetchCurrentUser: (...args: unknown[]) => mockFetchCurrentUser(...args),
+    provisionStudentAccount: (...args: unknown[]) =>
+      mockProvisionStudentAccount(...args),
   }
 })
 
@@ -334,18 +337,57 @@ describe('ARIVUBRIDGE Frontend Authentication & RBAC', () => {
     await waitFor(() => {
       expect(screen.getByText(/verify your email address/i)).toBeInTheDocument()
     })
+    expect(mockProvisionStudentAccount).not.toHaveBeenCalled()
   })
 
-  it('shows provisioning pending notice when signup returns a session but backend returns 403', async () => {
+  it('provisions student on signup, verifies /auth/me, and navigates to student dashboard', async () => {
     const user = userEvent.setup()
     mockRegisterStudentAccount.mockResolvedValue({
       session: makeSession({ access_token: 'new-signup-token' }),
       needsEmailVerification: false,
       errorCode: null,
     })
-    mockFetchCurrentUser.mockRejectedValue(
-      new ApiError(403, 'HTTP_403', 'Authenticated user is not provisioned in ARIVUBRIDGE.'),
-    )
+    mockProvisionStudentAccount.mockResolvedValue({
+      status: 'created',
+      created: true,
+      message: 'Student account provisioned successfully.',
+      user: STUDENT_USER,
+    })
+    mockFetchCurrentUser.mockResolvedValue(STUDENT_USER)
+
+    renderWithRoutes('/register')
+    await user.type(screen.getByLabelText(/full name/i), 'Maya Student')
+    await user.type(screen.getByLabelText(/email address/i), 'maya@college.edu')
+    await user.type(screen.getByLabelText(/college \/ institution name/i), 'Epistara Univ')
+    await user.type(screen.getByLabelText(/^password/i), 'SecurePass123!')
+    await user.type(screen.getByLabelText(/confirm password/i), 'SecurePass123!')
+    await user.click(screen.getByRole('button', { name: /create student account/i }))
+
+    await waitFor(() => {
+      expect(screen.getByText('Student Workspace Content')).toBeInTheDocument()
+    })
+    expect(mockProvisionStudentAccount).toHaveBeenCalledTimes(1)
+    const sentPayload = mockProvisionStudentAccount.mock.calls[0][1]
+    expect(sentPayload).not.toHaveProperty('role')
+    expect(mockFetchCurrentUser).toHaveBeenCalledTimes(1)
+  })
+
+  it('shows retry instructions on provisioning failure and retries without re-calling signUp', async () => {
+    const user = userEvent.setup()
+    mockRegisterStudentAccount.mockResolvedValue({
+      session: makeSession({ access_token: 'new-signup-token' }),
+      needsEmailVerification: false,
+      errorCode: null,
+    })
+    mockProvisionStudentAccount
+      .mockRejectedValueOnce(new ApiError(503, 'HTTP_503', 'Database temporarily unavailable.'))
+      .mockResolvedValueOnce({
+        status: 'created',
+        created: true,
+        message: 'Student account provisioned successfully.',
+        user: STUDENT_USER,
+      })
+    mockFetchCurrentUser.mockResolvedValue(STUDENT_USER)
 
     renderWithRoutes('/register')
     await user.type(screen.getByLabelText(/full name/i), 'Ravi Student')
@@ -358,6 +400,14 @@ describe('ARIVUBRIDGE Frontend Authentication & RBAC', () => {
     await waitFor(() => {
       expect(screen.getByText(/account provisioning pending/i)).toBeInTheDocument()
     })
+    expect(screen.getByRole('button', { name: /retry account setup/i })).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: /retry account setup/i }))
+    await waitFor(() => {
+      expect(screen.getByText('Student Workspace Content')).toBeInTheDocument()
+    })
+    expect(mockRegisterStudentAccount).toHaveBeenCalledTimes(1)
+    expect(mockProvisionStudentAccount).toHaveBeenCalledTimes(2)
   })
 
   it('logs out cleanly and clears verified role', async () => {

@@ -1,20 +1,102 @@
-"""Authentication profile and RBAC verification endpoints."""
+"""Authentication profile, student provisioning, and RBAC verification endpoints."""
 
-from fastapi import APIRouter, Depends
+from collections.abc import Generator
+
+from fastapi import APIRouter, Body, Depends, HTTPException, Response, status
+from sqlalchemy.orm import Session
 
 from app.api.dependencies.auth import (
     get_current_user,
+    get_token_claims,
     require_faculty,
     require_student,
 )
+from app.core.database import DatabaseNotConfiguredError, get_db
+from app.core.security import VerifiedTokenClaims
 from app.models.user import User
 from app.schemas.auth import (
     AuthenticatedUserResponse,
     RoleAccessCheckResponse,
     StudentProfileSummary,
+    StudentProvisionRequest,
+    StudentProvisionResponse,
+)
+from app.services.provisioning_service import (
+    ProvisioningError,
+    provision_student_account,
 )
 
 router = APIRouter(prefix="/auth")
+
+
+def _to_authenticated_user_response(user: User) -> AuthenticatedUserResponse:
+    profile_summary = (
+        StudentProfileSummary.model_validate(user.student_profile)
+        if user.student_profile is not None
+        else None
+    )
+    return AuthenticatedUserResponse(
+        id=user.id,
+        email=user.email,
+        full_name=user.full_name,
+        role=user.role,  # type: ignore[arg-type]
+        institution=user.institution,
+        preferred_language=user.preferred_language,
+        is_active=user.is_active,
+        student_profile=profile_summary,
+    )
+
+
+def _get_provisioning_db() -> Generator[Session, None, None]:
+    """Wrapper ensuring unconfigured DB returns HTTP 503 cleanly on provisioning."""
+    try:
+        yield from get_db()
+    except DatabaseNotConfiguredError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=str(exc),
+        ) from exc
+
+
+@router.post(
+    "/provision-student",
+    response_model=StudentProvisionResponse,
+    status_code=status.HTTP_201_CREATED,
+    responses={
+        status.HTTP_200_OK: {
+            "model": StudentProvisionResponse,
+            "description": "Existing account preserved idempotently without creating duplicates.",
+        }
+    },
+    summary="Idempotently provision a student account",
+    description=(
+        "Validates the Supabase Auth Bearer access token via JWKS (does not require "
+        "an existing public.users row). Always creates new accounts with the student "
+        "role using UUID and email from the verified JWT. Never overwrites an existing "
+        "faculty account and rejects unexpected fields such as role."
+    ),
+)
+def provision_student_endpoint(
+    response: Response,
+    payload: StudentProvisionRequest = Body(default_factory=StudentProvisionRequest),
+    claims: VerifiedTokenClaims = Depends(get_token_claims),
+    db: Session = Depends(_get_provisioning_db),
+) -> StudentProvisionResponse:
+    """Create or safely return an existing ARIVUBRIDGE account."""
+    try:
+        result = provision_student_account(db=db, claims=claims, payload=payload)
+    except ProvisioningError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
+
+    if not result.created:
+        response.status_code = status.HTTP_200_OK
+
+    return StudentProvisionResponse(
+        status="created" if result.created else "existing",
+        created=result.created,
+        message=result.message,
+        user=_to_authenticated_user_response(result.user),
+    )
 
 
 @router.get(
@@ -31,21 +113,7 @@ def read_current_user_profile(
     current_user: User = Depends(get_current_user),
 ) -> AuthenticatedUserResponse:
     """Return the authenticated user's profile and student preferences if applicable."""
-    profile_summary = (
-        StudentProfileSummary.model_validate(current_user.student_profile)
-        if current_user.student_profile is not None
-        else None
-    )
-    return AuthenticatedUserResponse(
-        id=current_user.id,
-        email=current_user.email,
-        full_name=current_user.full_name,
-        role=current_user.role,  # type: ignore[arg-type]
-        institution=current_user.institution,
-        preferred_language=current_user.preferred_language,
-        is_active=current_user.is_active,
-        student_profile=profile_summary,
-    )
+    return _to_authenticated_user_response(current_user)
 
 
 @router.get(

@@ -7,7 +7,7 @@ import {
   type ReactNode,
 } from 'react'
 import { isSupabaseConfigured } from '../config/env'
-import { fetchCurrentUser } from '../services/apiClient'
+import { fetchCurrentUser, provisionStudentAccount } from '../services/apiClient'
 import {
   getCurrentSession,
   isSessionExpired,
@@ -24,6 +24,7 @@ import type {
   AuthStatus,
   AuthenticatedUser,
   RegisterFormValues,
+  StudentProvisionPayload,
 } from '../types/auth'
 import { AuthContext } from './authContextInstance'
 
@@ -42,6 +43,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const verifiedTokenRef = useRef<string | null>(null)
   const verifiedUserRef = useRef<AuthenticatedUser | null>(null)
   const inflightAbortRef = useRef<AbortController | null>(null)
+  const provisioningInFlightRef = useRef(false)
   const mountedRef = useRef(true)
 
   const cancelInflight = useCallback(() => {
@@ -223,6 +225,57 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [applyUnauthenticated, verifySessionWithBackend],
   )
 
+  const runStudentProvisionAndVerify = useCallback(
+    async (
+      targetSession: Session,
+      payload: StudentProvisionPayload = {},
+    ): Promise<AuthLoginOutcome> => {
+      if (isSessionExpired(targetSession)) {
+        await signOutAccount()
+        if (mountedRef.current) {
+          applyUnauthenticated('session_expired')
+        }
+        return { status: 'unauthorized', errorCode: 'session_expired' }
+      }
+
+      if (provisioningInFlightRef.current) {
+        return { status: 'error', errorCode: 'generic_error' }
+      }
+
+      provisioningInFlightRef.current = true
+      if (mountedRef.current) {
+        setSession(targetSession)
+        setStatus('loading')
+        setErrorCode(null)
+      }
+
+      try {
+        await provisionStudentAccount(targetSession.access_token, payload)
+      } catch (err) {
+        const mapped = mapBackendAuthError(err)
+        if (mountedRef.current) {
+          if (mapped.status === 'unauthenticated') {
+            await signOutAccount()
+            applyUnauthenticated(mapped.errorCode)
+          } else {
+            setSession(targetSession)
+            setUser(null)
+            setErrorCode(mapped.errorCode)
+            setStatus(mapped.status)
+          }
+        }
+        return mapped.status === 'error'
+          ? { status: 'error', errorCode: mapped.errorCode }
+          : { status: 'unauthorized', errorCode: mapped.errorCode }
+      } finally {
+        provisioningInFlightRef.current = false
+      }
+
+      return verifySessionWithBackend(targetSession, { force: true })
+    },
+    [applyUnauthenticated, verifySessionWithBackend],
+  )
+
   const registerStudent = useCallback(
     async (values: RegisterFormValues): Promise<AuthRegistrationOutcome> => {
       if (!isSupabaseConfigured()) {
@@ -243,9 +296,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         }
       }
 
-      const verification = await verifySessionWithBackend(result.session, {
-        force: true,
-      })
+      const provisionPayload: StudentProvisionPayload = {
+        full_name: values.fullName.trim() || null,
+        institution: values.institution.trim() || null,
+        academic_year: values.academicYear || null,
+        preferred_language: values.preferredLanguage,
+      }
+
+      const verification = await runStudentProvisionAndVerify(
+        result.session,
+        provisionPayload,
+      )
       if (verification.status === 'authenticated') {
         return { status: 'authenticated', user: verification.user }
       }
@@ -256,7 +317,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         errorCode: verification.errorCode,
       }
     },
-    [verifySessionWithBackend],
+    [runStudentProvisionAndVerify],
+  )
+
+  const completeStudentOnboarding = useCallback(
+    async (payload: StudentProvisionPayload = {}): Promise<AuthLoginOutcome> => {
+      if (!isSupabaseConfigured()) {
+        applyUnauthenticated('config_missing')
+        return { status: 'error', errorCode: 'config_missing' }
+      }
+      const activeSession = session ?? (await getCurrentSession()).session
+      if (!activeSession) {
+        applyUnauthenticated('session_expired')
+        return { status: 'unauthorized', errorCode: 'session_expired' }
+      }
+      return runStudentProvisionAndVerify(activeSession, payload)
+    },
+    [applyUnauthenticated, runStudentProvisionAndVerify, session],
   )
 
   const logout = useCallback(async () => {
@@ -297,6 +374,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         isAuthenticated: status === 'authenticated' && user !== null,
         login,
         registerStudent,
+        completeStudentOnboarding,
         logout,
         refreshUser,
         clearError,
