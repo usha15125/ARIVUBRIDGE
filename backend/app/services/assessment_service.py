@@ -489,6 +489,22 @@ def submit_assessment_session(
             db.refresh(ev)
         db.refresh(session_row)
 
+        # Persist updated LGF concept snapshots idempotently after assessment submission.
+        # Keep assessment submission successful even if snapshot refresh hits a transient error.
+        try:
+            from app.services.lgf_service import refresh_student_lgf_snapshots
+
+            refresh_student_lgf_snapshots(
+                db,
+                student,
+                source_session_id=session_row.id,
+            )
+        except Exception as lgf_exc:  # noqa: BLE001
+            logger.warning(
+                "Deferred LGF snapshot refresh after assessment submit (%s)",
+                type(lgf_exc).__name__,
+            )
+
         return _build_results_response(db, session_row, questions_by_id, evidence_rows)
     except AssessmentServiceError:
         db.rollback()

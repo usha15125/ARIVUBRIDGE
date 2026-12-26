@@ -12,6 +12,11 @@ import type {
   StudentProvisionResponse,
 } from '../types/auth'
 import type {
+  ApiLgfHistoryItem,
+  ApiLgfProfileResponse,
+  ApiLgfRefreshResponse,
+} from '../types/lgfApi'
+import type {
   PersistedProfileCompletion,
   PersistedStudentProfileResponse,
   StudentProfileUpdatePayload,
@@ -285,4 +290,42 @@ export async function fetchAssessmentSessionResults(
       signal,
     },
   )
+}
+
+/** Fetches the authenticated student's live persisted LGF profile from FastAPI. */
+export async function fetchMyLgfProfile(
+  accessToken: string,
+  signal?: AbortSignal,
+): Promise<ApiLgfProfileResponse> {
+  return apiRequest<ApiLgfProfileResponse>('/api/v1/lgf/me', {
+    method: 'GET',
+    accessToken,
+    signal,
+  })
+}
+
+/** Fetches chronological historical LGF snapshots owned by the authenticated student. */
+export async function fetchMyLgfHistory(
+  accessToken: string,
+  conceptId?: string,
+  signal?: AbortSignal,
+): Promise<ApiLgfHistoryItem[]> {
+  const qs = conceptId ? `?concept_id=${encodeURIComponent(conceptId)}` : ''
+  return apiRequest<ApiLgfHistoryItem[]>(`/api/v1/lgf/history${qs}`, {
+    method: 'GET',
+    accessToken,
+    signal,
+  })
+}
+
+/** Idempotently regenerates persisted LGF snapshots from submitted assessment evidence. */
+export async function refreshMyLgfSnapshots(
+  accessToken: string,
+): Promise<ApiLgfRefreshResponse> {
+  return apiRequest<ApiLgfRefreshResponse>('/api/v1/lgf/refresh', {
+    method: 'POST',
+    accessToken,
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({}),
+  })
 }

@@ -17,18 +17,24 @@ from sqlalchemy import (
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.database import Base
-from app.models.mixins import TimestampMixin, UUIDPrimaryKeyMixin
+from app.models.mixins import TimestampMixin, UUIDPrimaryKeyMixin, utc_now
 
 
 class LgfConceptSnapshot(UUIDPrimaryKeyMixin, TimestampMixin, Base):
-    """Evidence-based Learning Gap Fingerprint snapshot per student and concept."""
+    """Evidence-based Learning Gap Fingerprint snapshot per student and concept.
+
+    Historical snapshots are preserved whenever new submitted assessment evidence
+    arrives. Duplicate generation for the exact same evidence set is blocked by
+    ``uq_lgf_student_concept_fp`` on ``(student_id, concept_id, evidence_fingerprint)``.
+    """
 
     __tablename__ = "lgf_concept_snapshots"
     __table_args__ = (
         UniqueConstraint(
             "student_id",
             "concept_id",
-            name="uq_lgf_student_concept",
+            "evidence_fingerprint",
+            name="uq_lgf_student_concept_fp",
         ),
         CheckConstraint(
             "status IN ('strong_evidence', 'developing', 'needs_more_practice', 'not_assessed')",
@@ -60,6 +66,23 @@ class LgfConceptSnapshot(UUIDPrimaryKeyMixin, TimestampMixin, Base):
         nullable=False,
         index=True,
     )
+    source_session_id: Mapped[Optional[uuid.UUID]] = mapped_column(
+        ForeignKey("assessment_sessions.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
+    is_current: Mapped[bool] = mapped_column(
+        Boolean,
+        nullable=False,
+        default=True,
+        index=True,
+    )
+    # SHA-256 hex digest of sorted assessment_evidence_records UUIDs for deduplication.
+    evidence_fingerprint: Mapped[Optional[str]] = mapped_column(
+        String(64),
+        nullable=True,
+        index=True,
+    )
     status: Mapped[str] = mapped_column(String(32), nullable=False, default="not_assessed")
     confidence: Mapped[str] = mapped_column(String(16), nullable=False, default="none")
     total_attempts: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
@@ -71,4 +94,9 @@ class LgfConceptSnapshot(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     last_assessed_at: Mapped[Optional[datetime]] = mapped_column(
         DateTime(timezone=True),
         nullable=True,
+    )
+    generated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+        default=utc_now,
     )

@@ -21,7 +21,7 @@ from app.core.database import (
 from app.main import app
 
 SECURE_SSL_MODES = {"require", "verify-ca", "verify-full"}
-EXPECTED_MIGRATION_REVISION = "0002_assessment_lifecycle"
+EXPECTED_MIGRATION_REVISION = "0003_lgf_snapshot_history"
 EXPECTED_TABLES = {
     "users",
     "student_profiles",
@@ -125,6 +125,53 @@ def test_supabase_migration_and_schema_tables() -> None:
                 ).all()
             }
             assert EXPECTED_TABLES.issubset(tables)
+
+            # Verify Phase 19 lgf_concept_snapshots columns, indexes, and constraints exist.
+            lgf_columns = {
+                row[0]
+                for row in conn.execute(
+                    text(
+                        "SELECT column_name FROM information_schema.columns "
+                        "WHERE table_schema = 'public' AND table_name = 'lgf_concept_snapshots'"
+                    )
+                ).all()
+            }
+            assert {
+                "source_session_id",
+                "is_current",
+                "evidence_fingerprint",
+                "generated_at",
+            }.issubset(lgf_columns)
+
+            lgf_indexes = {
+                row[0]
+                for row in conn.execute(
+                    text(
+                        "SELECT indexname FROM pg_indexes "
+                        "WHERE schemaname = 'public' AND tablename = 'lgf_concept_snapshots'"
+                    )
+                ).all()
+            }
+            assert {
+                "ix_lgf_concept_snapshots_source_session_id",
+                "ix_lgf_concept_snapshots_is_current",
+                "ix_lgf_concept_snapshots_evidence_fingerprint",
+            }.issubset(lgf_indexes)
+
+            lgf_constraints = {
+                row[0]
+                for row in conn.execute(
+                    text(
+                        "SELECT conname FROM pg_constraint c "
+                        "JOIN pg_class t ON c.conrelid = t.oid "
+                        "JOIN pg_namespace n ON n.oid = t.relnamespace "
+                        "WHERE n.nspname = 'public' AND t.relname = 'lgf_concept_snapshots'"
+                    )
+                ).all()
+            }
+            assert "uq_lgf_student_concept_fp" in lgf_constraints
+            assert "fk_lgf_concept_snapshots_source_session_id" in lgf_constraints
+            assert "uq_lgf_student_concept" not in lgf_constraints
     finally:
         engine.dispose()
 
@@ -182,3 +229,8 @@ def test_auth_me_requires_authentication_live() -> None:
         assert resp.headers.get("www-authenticate") == "Bearer"
     assert client.put("/api/v1/students/me/profile", json={}).status_code == 401
     assert client.post("/api/v1/assessments/sessions", json={"subject_id": "statistics"}).status_code == 401
+    assert client.get("/api/v1/lgf/me").status_code == 401
+    assert client.get("/api/v1/lgf/concepts").status_code == 401
+    assert client.get("/api/v1/lgf/prerequisites").status_code == 401
+    assert client.get("/api/v1/lgf/history").status_code == 401
+    assert client.post("/api/v1/lgf/refresh", json={}).status_code == 401
