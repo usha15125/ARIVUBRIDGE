@@ -7,6 +7,7 @@ import {
   Info,
   LayoutDashboard,
   Lightbulb,
+  LogOut,
   Menu,
   ShieldAlert,
   Sparkles,
@@ -14,7 +15,7 @@ import {
   X,
 } from 'lucide-react'
 import { useEffect, useMemo, useState, type ComponentType } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { AssessmentOverviewPanel } from '../../components/faculty/AssessmentOverviewPanel'
 import { ClassPerformanceCharts } from '../../components/faculty/ClassPerformanceCharts'
 import { ClassSelector } from '../../components/faculty/ClassSelector'
@@ -26,6 +27,7 @@ import { StudentDetailPanel } from '../../components/faculty/StudentDetailPanel'
 import { StudentLearningTable } from '../../components/faculty/StudentLearningTable'
 import { BrandLogo } from '../../components/ui/BrandLogo'
 import { LanguageSwitcher } from '../../components/ui/LanguageSwitcher'
+import { useAuth } from '../../hooks/useAuth'
 import { useLanguage } from '../../hooks/useLanguage'
 import { FACULTY_TRANSLATIONS } from '../../i18n/facultyTranslations'
 import {
@@ -54,9 +56,17 @@ const FACULTY_NAV: Array<{
 ]
 
 export function FacultyDashboardPage() {
-  const { language } = useLanguage()
+  const { language, t } = useLanguage()
+  const { logout } = useAuth()
+  const navigate = useNavigate()
   const ft = FACULTY_TRANSLATIONS[language]
   const classes = useMemo(() => getFacultyDemoClasses(), [])
+
+  const handleLogout = async () => {
+    setMobileMenuOpen(false)
+    await logout()
+    navigate('/login', { replace: true })
+  }
 
   const [activeSection, setActiveSection] =
     useState<FacultySectionId>('overview')
@@ -203,6 +213,15 @@ export function FacultyDashboardPage() {
           <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
           <span>{ft.nav.backToHome}</span>
         </Link>
+
+        <button
+          type="button"
+          onClick={() => void handleLogout()}
+          className="flex w-full cursor-pointer items-center gap-2 rounded-lg border border-rose-400/25 bg-rose-500/10 px-3 py-2 text-xs font-medium text-rose-100 transition-colors hover:bg-rose-500/20 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-progress-300"
+        >
+          <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
+          <span>{t.common.signOut}</span>
+        </button>
       </div>
     </div>
   )

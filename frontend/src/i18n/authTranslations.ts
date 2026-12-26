@@ -1,4 +1,9 @@
-import type { AcademicYearOption, LanguageCode } from '../types/auth'
+import type {
+  AcademicYearOption,
+  ApplicationRole,
+  AuthErrorCode,
+  LanguageCode,
+} from '../types/auth'
 
 export interface LanguageOption {
   code: LanguageCode
@@ -25,6 +30,7 @@ export interface AuthTranslation {
     hidePassword: string
     optional: string
     backendNoticeTitle: string
+    signOut: string
   }
   brandPanel: {
     badge: string
@@ -59,6 +65,9 @@ export interface AuthTranslation {
     noAccountPrompt: string
     createAccountLink: string
     validatedMessage: string
+    signingInButton: string
+    facultyAccessNoteTitle: string
+    facultyAccessNoteMessage: string
   }
   register: {
     title: string
@@ -89,6 +98,25 @@ export interface AuthTranslation {
     haveAccountPrompt: string
     signInLink: string
     validatedMessage: string
+    creatingAccountButton: string
+    facultyProvisioningTitle: string
+    facultyProvisioningMessage: string
+    emailVerificationTitle: string
+    emailVerificationMessage: string
+    provisioningPendingTitle: string
+    provisioningPendingMessage: string
+  }
+  authErrors: Record<AuthErrorCode, string>
+  access: {
+    verifyingSession: string
+    verificationFailedTitle: string
+    retryButton: string
+    deniedTitle: string
+    deniedMessage: string
+    currentRoleLabel: string
+    goToStudentDashboard: string
+    goToFacultyDashboard: string
+    roles: Record<ApplicationRole, string>
   }
   validation: {
     fullNameRequired: string
@@ -114,7 +142,8 @@ export const AUTH_TRANSLATIONS: Record<LanguageCode, AuthTranslation> = {
       showPassword: 'Show password',
       hidePassword: 'Hide password',
       optional: 'Optional',
-      backendNoticeTitle: 'Backend Not Connected Yet',
+      backendNoticeTitle: 'Authentication Status',
+      signOut: 'Sign Out',
     },
     brandPanel: {
       badge: 'AI-Powered Student Support',
@@ -162,6 +191,10 @@ export const AUTH_TRANSLATIONS: Record<LanguageCode, AuthTranslation> = {
       createAccountLink: 'Create a student account',
       validatedMessage:
         'All fields look good! Student authentication is not connected yet — this form will link to the FastAPI backend in a later phase.',
+      signingInButton: 'Signing in…',
+      facultyAccessNoteTitle: 'Faculty Access',
+      facultyAccessNoteMessage:
+        'Faculty accounts use this same sign-in screen once provisioned by an authorized administrator. Role access is verified by the backend.',
     },
     register: {
       title: 'Create your student account',
@@ -200,6 +233,53 @@ export const AUTH_TRANSLATIONS: Record<LanguageCode, AuthTranslation> = {
       signInLink: 'Sign in',
       validatedMessage:
         'Your registration details are valid! Account creation is not connected yet — this form will save to the FastAPI and PostgreSQL backend in a later phase.',
+      creatingAccountButton: 'Creating account…',
+      facultyProvisioningTitle: 'Registering as a Student Only',
+      facultyProvisioningMessage:
+        'Public registration creates student accounts only. Faculty access requires an authorized invitation or administrator provisioning.',
+      emailVerificationTitle: 'Verify Your Email Address',
+      emailVerificationMessage:
+        'Your Supabase Auth signup was accepted, but your account is not active yet. Please open the confirmation link sent to your email before signing in.',
+      provisioningPendingTitle: 'Account Provisioning Pending',
+      provisioningPendingMessage:
+        'Your Supabase Auth account was created, but your ARIVUBRIDGE backend profile is not provisioned yet. Dashboard access will unlock once backend provisioning completes.',
+    },
+    authErrors: {
+      config_missing:
+        'Authentication is not configured. Set VITE_SUPABASE_URL and VITE_SUPABASE_PUBLISHABLE_KEY in frontend/.env.local.',
+      invalid_credentials: 'Incorrect email address or password. Please try again.',
+      email_not_confirmed:
+        'Please confirm your email address using the link sent to your inbox before signing in.',
+      user_already_exists: 'An account with this email address already exists.',
+      weak_password: 'Please choose a stronger password with at least 8 characters.',
+      rate_limited: 'Too many attempts. Please wait a moment and try again.',
+      session_expired: 'Your session has expired. Please sign in again.',
+      invalid_token: 'Your authentication session is invalid. Please sign in again.',
+      not_provisioned:
+        'Your identity is verified, but your ARIVUBRIDGE account is not provisioned yet. Contact your institution administrator.',
+      account_inactive:
+        'This account is currently inactive. Please contact your institution administrator.',
+      auth_not_configured:
+        'The backend authentication service is not configured or signing keys are temporarily unavailable.',
+      backend_unreachable:
+        'Unable to reach the ARIVUBRIDGE backend to verify your access. Please ensure the backend server is running.',
+      network_error: 'A network error occurred. Check your connection and try again.',
+      generic_error: 'Something went wrong during authentication. Please try again.',
+    },
+    access: {
+      verifyingSession: 'Verifying your session and permissions…',
+      verificationFailedTitle: 'Unable to Verify Access',
+      retryButton: 'Try Again',
+      deniedTitle: 'Access Denied',
+      deniedMessage:
+        'Your verified account role does not have permission to open this workspace.',
+      currentRoleLabel: 'Verified role',
+      goToStudentDashboard: 'Go to Student Dashboard',
+      goToFacultyDashboard: 'Go to Faculty Dashboard',
+      roles: {
+        student: 'Student',
+        faculty: 'Faculty',
+      },
     },
     validation: {
       fullNameRequired: 'Please enter your full name.',
@@ -223,7 +303,8 @@ export const AUTH_TRANSLATIONS: Record<LanguageCode, AuthTranslation> = {
       showPassword: 'கடவுச்சொல்லைக் காட்டு',
       hidePassword: 'கடவுச்சொல்லை மறை',
       optional: 'விருப்பம்',
-      backendNoticeTitle: 'பின்தளம் இன்னும் இணைக்கப்படவில்லை',
+      backendNoticeTitle: 'அங்கீகார நிலை',
+      signOut: 'வெளியேறு',
     },
     brandPanel: {
       badge: 'AI அடிப்படையிலான மாணவர் ஆதரவு',
@@ -271,6 +352,10 @@ export const AUTH_TRANSLATIONS: Record<LanguageCode, AuthTranslation> = {
       createAccountLink: 'மாணவர் கணக்கை உருவாக்குங்கள்',
       validatedMessage:
         'அனைத்து விவரங்களும் சரியாக உள்ளன! மாணவர் அங்கீகாரம் இன்னும் இணைக்கப்படவில்லை — அடுத்த கட்டத்தில் இது FastAPI பின்தளத்துடன் இணைக்கப்படும்.',
+      signingInButton: 'உள்நுழைகிறது…',
+      facultyAccessNoteTitle: 'ஆசிரியர் அணுகல்',
+      facultyAccessNoteMessage:
+        'அங்கீகரிக்கப்பட்ட நிர்வாகியால் வழங்கப்பட்ட பிறகு ஆசிரியர் கணக்குகளும் இதே உள்நுழைவுப் பக்கத்தைப் பயன்படுத்தும். பங்கு அணுகல் பின்தளத்தால் சரிபார்க்கப்படும்.',
     },
     register: {
       title: 'உங்கள் மாணவர் கணக்கை உருவாக்கவும்',
@@ -309,6 +394,53 @@ export const AUTH_TRANSLATIONS: Record<LanguageCode, AuthTranslation> = {
       signInLink: 'உள்நுழைய',
       validatedMessage:
         'உங்கள் பதிவு விவரங்கள் சரியாக உள்ளன! கணக்கு உருவாக்கும் சேவை இன்னும் இணைக்கப்படவில்லை — அடுத்த கட்டத்தில் இது FastAPI மற்றும் PostgreSQL உடன் இணைக்கப்படும்.',
+      creatingAccountButton: 'கணக்கு உருவாக்கப்படுகிறது…',
+      facultyProvisioningTitle: 'மாணவர் பதிவு மட்டுமே',
+      facultyProvisioningMessage:
+        'பொதுப் பதிவு மாணவர் கணக்குகளுக்கு மட்டுமே. ஆசிரியர் அணுகலுக்கு அங்கீகரிக்கப்பட்ட அழைப்பு அல்லது நிர்வாகி ஒப்புதல் தேவை.',
+      emailVerificationTitle: 'உங்கள் மின்னஞ்சலைச் சரிபார்க்கவும்',
+      emailVerificationMessage:
+        'உங்கள் Supabase பதிவு ஏற்கப்பட்டது, ஆனால் உங்கள் கணக்கு இன்னும் செயல்படுத்தப்படவில்லை. உள்நுழைவதற்கு முன் மின்னஞ்சலில் வந்த இணைப்பைத் திறந்து உறுதிப்படுத்தவும்.',
+      provisioningPendingTitle: 'கணக்கு ஒதுக்கீடு நிலுவையில் உள்ளது',
+      provisioningPendingMessage:
+        'உங்கள் Supabase கணக்கு உருவாக்கப்பட்டது, ஆனால் ARIVUBRIDGE பின்தளச் சுயவிவரம் இன்னும் அமைக்கப்படவில்லை. ஒதுக்கீடு முடிந்த பின் டாஷ்போர்டு அணுகல் கிடைக்கும்.',
+    },
+    authErrors: {
+      config_missing:
+        'அங்கீகார அமைப்பு முழுமையடையவில்லை. frontend/.env.local கோப்பில் VITE_SUPABASE_URL மற்றும் VITE_SUPABASE_PUBLISHABLE_KEY அமைக்கவும்.',
+      invalid_credentials: 'மின்னஞ்சல் அல்லது கடவுச்சொல் தவறானது. மீண்டும் முயற்சிக்கவும்.',
+      email_not_confirmed:
+        'உள்நுழைவதற்கு முன் உங்கள் மின்னஞ்சலில் வந்த உறுதிப்படுத்தல் இணைப்பைத் திறக்கவும்.',
+      user_already_exists: 'இந்த மின்னஞ்சல் முகவரியில் ஏற்கனவே கணக்கு உள்ளது.',
+      weak_password: 'குறைந்தது 8 எழுத்துகளுடன் வலுவான கடவுச்சொல்லைத் தேர்ந்தெடுக்கவும்.',
+      rate_limited: 'அதிக முயற்சிகள். சிறிது நேரம் கழித்து மீண்டும் முயற்சிக்கவும்.',
+      session_expired: 'உங்கள் அமர்வு காலாவதியானது. மீண்டும் உள்நுழையவும்.',
+      invalid_token: 'அங்கீகார அமர்வு செல்லுபடியாகாது. மீண்டும் உள்நுழையவும்.',
+      not_provisioned:
+        'உங்கள் அடையாளம் சரிபார்க்கப்பட்டது, ஆனால் ARIVUBRIDGE கணக்கு இன்னும் ஒதுக்கப்படவில்லை. நிர்வாகியைத் தொடர்பு கொள்ளவும்.',
+      account_inactive:
+        'இந்தக் கணக்கு தற்போது செயலிழக்கப்பட்டுள்ளது. நிர்வாகியைத் தொடர்பு கொள்ளவும்.',
+      auth_not_configured:
+        'பின்தள அங்கீகார சேவை அமைக்கப்படவில்லை அல்லது கையொப்ப விசைகள் தற்போது கிடைக்கவில்லை.',
+      backend_unreachable:
+        'உங்கள் அணுகலைச் சரிபார்க்க ARIVUBRIDGE பின்தளத்தை அணுக முடியவில்லை. சேவையகம் இயங்குகிறதா எனச் சரிபார்க்கவும்.',
+      network_error: 'இணையப் பிழை ஏற்பட்டது. இணைப்பைச் சரிபார்த்து மீண்டும் முயற்சிக்கவும்.',
+      generic_error: 'அங்கீகாரத்தின்போது பிழை ஏற்பட்டது. மீண்டும் முயற்சிக்கவும்.',
+    },
+    access: {
+      verifyingSession: 'உங்கள் அமர்வு மற்றும் அனுமதிகள் சரிபார்க்கப்படுகின்றன…',
+      verificationFailedTitle: 'அணுகலைச் சரிபார்க்க முடியவில்லை',
+      retryButton: 'மீண்டும் முயற்சிக்கவும்',
+      deniedTitle: 'அணுகல் மறுக்கப்பட்டது',
+      deniedMessage:
+        'இந்தப் பகுதியைத் திறக்க உங்கள் சரிபார்க்கப்பட்ட கணக்குப் பங்கிற்கு அனுமதி இல்லை.',
+      currentRoleLabel: 'சரிபார்க்கப்பட்ட பங்கு',
+      goToStudentDashboard: 'மாணவர் டாஷ்போர்டுக்குச் செல்',
+      goToFacultyDashboard: 'ஆசிரியர் டாஷ்போர்டுக்குச் செல்',
+      roles: {
+        student: 'மாணவர்',
+        faculty: 'ஆசிரியர்',
+      },
     },
     validation: {
       fullNameRequired: 'தயவுசெய்து உங்கள் முழுப் பெயரை உள்ளிடவும்.',
@@ -332,7 +464,8 @@ export const AUTH_TRANSLATIONS: Record<LanguageCode, AuthTranslation> = {
       showPassword: 'पासवर्ड दिखाएँ',
       hidePassword: 'पासवर्ड छिपाएँ',
       optional: 'वैकल्पिक',
-      backendNoticeTitle: 'बैकएंड अभी जुड़ा नहीं है',
+      backendNoticeTitle: 'प्रमाणीकरण स्थिति',
+      signOut: 'साइन आउट',
     },
     brandPanel: {
       badge: 'AI-आधारित छात्र सहायता',
@@ -380,6 +513,10 @@ export const AUTH_TRANSLATIONS: Record<LanguageCode, AuthTranslation> = {
       createAccountLink: 'छात्र खाता बनाएँ',
       validatedMessage:
         'सभी विवरण सही हैं! छात्र प्रमाणीकरण अभी जुड़ा नहीं है — आगामी चरण में यह फ़ॉर्म FastAPI बैकएंड से जोड़ा जाएगा।',
+      signingInButton: 'साइन इन हो रहा है…',
+      facultyAccessNoteTitle: 'फ़ैकल्टी एक्सेस',
+      facultyAccessNoteMessage:
+        'अधिकृत व्यवस्थापक द्वारा खाता बनाए जाने के बाद फ़ैकल्टी सदस्य भी इसी साइन-इन पेज से प्रवेश करेंगे। भूमिका की पुष्टि बैकएंड द्वारा की जाती है।',
     },
     register: {
       title: 'अपना छात्र खाता बनाएँ',
@@ -418,6 +555,53 @@ export const AUTH_TRANSLATIONS: Record<LanguageCode, AuthTranslation> = {
       signInLink: 'साइन इन करें',
       validatedMessage:
         'आपके पंजीकरण विवरण सही हैं! खाता निर्माण अभी जुड़ा नहीं है — आगामी चरण में यह फ़ॉर्म FastAPI और PostgreSQL बैकएंड से जुड़ेगा।',
+      creatingAccountButton: 'खाता बनाया जा रहा है…',
+      facultyProvisioningTitle: 'केवल छात्र पंजीकरण',
+      facultyProvisioningMessage:
+        'सार्वजनिक पंजीकरण केवल छात्र खातों के लिए है। फ़ैकल्टी एक्सेस के लिए अधिकृत निमंत्रण या व्यवस्थापक द्वारा प्रावधान आवश्यक है।',
+      emailVerificationTitle: 'अपना ईमेल सत्यापित करें',
+      emailVerificationMessage:
+        'आपका Supabase साइनअप स्वीकार हो गया है, लेकिन खाता अभी सक्रिय नहीं है। साइन इन करने से पहले अपने ईमेल में भेजे गए पुष्टि लिंक को खोलें।',
+      provisioningPendingTitle: 'खाता प्रावधान लंबित है',
+      provisioningPendingMessage:
+        'आपका Supabase खाता बन गया है, लेकिन आपकी ARIVUBRIDGE बैकएंड प्रोफ़ाइल अभी प्रोविज़न नहीं हुई है। प्रावधान पूरा होने पर डैशबोर्ड एक्सेस मिल जाएगा।',
+    },
+    authErrors: {
+      config_missing:
+        'प्रमाणीकरण कॉन्फ़िगर नहीं है। frontend/.env.local में VITE_SUPABASE_URL और VITE_SUPABASE_PUBLISHABLE_KEY सेट करें।',
+      invalid_credentials: 'ईमेल या पासवर्ड गलत है। कृपया पुनः प्रयास करें।',
+      email_not_confirmed:
+        'साइन इन करने से पहले अपने इनबॉक्स में भेजे गए पुष्टि लिंक से ईमेल सत्यापित करें।',
+      user_already_exists: 'इस ईमेल पते से पहले से एक खाता मौजूद है।',
+      weak_password: 'कृपया कम से कम 8 वर्णों वाला मज़बूत पासवर्ड चुनें।',
+      rate_limited: 'बहुत अधिक प्रयास। कृपया कुछ देर बाद फिर प्रयास करें।',
+      session_expired: 'आपका सत्र समाप्त हो गया है। कृपया फिर से साइन इन करें।',
+      invalid_token: 'आपका प्रमाणीकरण सत्र अमान्य है। कृपया फिर से साइन इन करें।',
+      not_provisioned:
+        'आपकी पहचान सत्यापित है, लेकिन आपका ARIVUBRIDGE खाता अभी प्रोविज़न नहीं हुआ है। अपने संस्थान व्यवस्थापक से संपर्क करें।',
+      account_inactive:
+        'यह खाता वर्तमान में निष्क्रिय है। कृपया अपने संस्थान व्यवस्थापक से संपर्क करें।',
+      auth_not_configured:
+        'बैकएंड प्रमाणीकरण सेवा कॉन्फ़िगर नहीं है या साइनिंग कुंजियाँ अस्थायी रूप से अनुपलब्ध हैं।',
+      backend_unreachable:
+        'आपकी पहुँच सत्यापित करने के लिए ARIVUBRIDGE बैकएंड से संपर्क नहीं हो सका। कृपया जाँचें कि सर्वर चल रहा है।',
+      network_error: 'नेटवर्क त्रुटि हुई। कृपया अपना कनेक्शन जाँचें और फिर प्रयास करें।',
+      generic_error: 'प्रमाणीकरण के दौरान समस्या आई। कृपया पुनः प्रयास करें।',
+    },
+    access: {
+      verifyingSession: 'आपका सत्र और अनुमतियाँ सत्यापित की जा रही हैं…',
+      verificationFailedTitle: 'पहुँच सत्यापित नहीं हो सकी',
+      retryButton: 'पुनः प्रयास करें',
+      deniedTitle: 'पहुँच अस्वीकृत',
+      deniedMessage:
+        'आपकी सत्यापित खाता भूमिका को इस कार्यक्षेत्र को खोलने की अनुमति नहीं है।',
+      currentRoleLabel: 'सत्यापित भूमिका',
+      goToStudentDashboard: 'छात्र डैशबोर्ड पर जाएँ',
+      goToFacultyDashboard: 'फ़ैकल्टी डैशबोर्ड पर जाएँ',
+      roles: {
+        student: 'छात्र',
+        faculty: 'फ़ैकल्टी',
+      },
     },
     validation: {
       fullNameRequired: 'कृपया अपना पूरा नाम दर्ज करें।',

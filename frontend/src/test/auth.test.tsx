@@ -1,0 +1,384 @@
+import type { Session } from '@supabase/supabase-js'
+import { render, screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { MemoryRouter, Route, Routes } from 'react-router-dom'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { ProtectedRoute } from '../components/auth/ProtectedRoute'
+import { AuthProvider } from '../context/AuthContext'
+import { LanguageProvider } from '../context/LanguageContext'
+import { useAuth } from '../hooks/useAuth'
+import { LoginPage } from '../pages/auth/LoginPage'
+import { RegisterPage } from '../pages/auth/RegisterPage'
+import { ApiError } from '../services/apiClient'
+import type { AuthenticatedUser } from '../types/auth'
+
+const mockIsConfigured = vi.fn<() => boolean>()
+const mockGetCurrentSession = vi.fn()
+const mockSignInWithEmailPassword = vi.fn()
+const mockRegisterStudentAccount = vi.fn()
+const mockSignOutAccount = vi.fn()
+const mockSubscribe = vi.fn()
+const mockFetchCurrentUser = vi.fn()
+
+vi.mock('../config/env', () => ({
+  isSupabaseConfigured: () => mockIsConfigured(),
+  getApiBaseUrl: () => 'http://127.0.0.1:8000',
+  getSupabaseConfig: () =>
+    mockIsConfigured()
+      ? { url: 'https://demo-ref.supabase.co', publishableKey: 'pub-test-key' }
+      : null,
+}))
+
+vi.mock('../services/apiClient', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../services/apiClient')>()
+  return {
+    ...actual,
+    fetchCurrentUser: (...args: unknown[]) => mockFetchCurrentUser(...args),
+  }
+})
+
+vi.mock('../services/authService', async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import('../services/authService')>()
+  return {
+    ...actual,
+    getCurrentSession: (...args: unknown[]) => mockGetCurrentSession(...args),
+    signInWithEmailPassword: (...args: unknown[]) =>
+      mockSignInWithEmailPassword(...args),
+    registerStudentAccount: (...args: unknown[]) =>
+      mockRegisterStudentAccount(...args),
+    signOutAccount: (...args: unknown[]) => mockSignOutAccount(...args),
+    subscribeToAuthStateChanges: (...args: unknown[]) => mockSubscribe(...args),
+  }
+})
+
+function makeSession(overrides: Partial<Session> = {}): Session {
+  return {
+    access_token: 'test-access-token',
+    refresh_token: 'test-refresh-token',
+    expires_in: 3600,
+    expires_at: Math.floor(Date.now() / 1000) + 3600,
+    token_type: 'bearer',
+    user: {
+      id: '11111111-1111-1111-1111-111111111111',
+      aud: 'authenticated',
+      role: 'authenticated',
+      email: 'student@college.edu',
+      app_metadata: {},
+      // Deliberately tampered client-editable metadata to ensure UI ignores it!
+      user_metadata: { role: 'faculty' },
+      created_at: '2026-01-01T00:00:00Z',
+    },
+    ...overrides,
+  }
+}
+
+const STUDENT_USER: AuthenticatedUser = {
+  id: '11111111-1111-1111-1111-111111111111',
+  email: 'student@college.edu',
+  full_name: 'Demo Student',
+  role: 'student',
+  institution: 'Epistara College',
+  preferred_language: 'en',
+  is_active: true,
+  student_profile: null,
+}
+
+const FACULTY_USER: AuthenticatedUser = {
+  id: '22222222-2222-2222-2222-222222222222',
+  email: 'faculty@college.edu',
+  full_name: 'Demo Faculty',
+  role: 'faculty',
+  institution: 'Epistara College',
+  preferred_language: 'en',
+  is_active: true,
+  student_profile: null,
+}
+
+function StatusProbe() {
+  const { status, role, errorCode, isConfigured, logout } = useAuth()
+  return (
+    <div>
+      <span data-testid="auth-status">{status}</span>
+      <span data-testid="auth-role">{role ?? 'none'}</span>
+      <span data-testid="auth-error">{errorCode ?? 'none'}</span>
+      <span data-testid="auth-configured">{String(isConfigured)}</span>
+      <button type="button" onClick={() => void logout()}>
+        Trigger Logout
+      </button>
+    </div>
+  )
+}
+
+function renderWithRoutes(initialPath: string) {
+  return render(
+    <LanguageProvider>
+      <AuthProvider>
+        <MemoryRouter initialEntries={[initialPath]}>
+          <Routes>
+            <Route path="/login" element={<LoginPage />} />
+            <Route path="/register" element={<RegisterPage />} />
+            <Route path="/probe" element={<StatusProbe />} />
+            <Route
+              path="/dashboard"
+              element={
+                <ProtectedRoute allowedRoles={['student']}>
+                  <div>Student Workspace Content</div>
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/faculty/dashboard"
+              element={
+                <ProtectedRoute allowedRoles={['faculty']}>
+                  <div>Faculty Workspace Content</div>
+                </ProtectedRoute>
+              }
+            />
+          </Routes>
+        </MemoryRouter>
+      </AuthProvider>
+    </LanguageProvider>,
+  )
+}
+
+describe('ARIVUBRIDGE Frontend Authentication & RBAC', () => {
+  beforeEach(() => {
+    window.localStorage.clear()
+    mockIsConfigured.mockReturnValue(true)
+    mockSubscribe.mockReturnValue(() => {})
+    mockSignOutAccount.mockResolvedValue({ errorCode: null })
+    mockGetCurrentSession.mockResolvedValue({ session: null, errorCode: null })
+  })
+
+  it('reports config_missing cleanly when Supabase env vars are absent', async () => {
+    mockIsConfigured.mockReturnValue(false)
+    renderWithRoutes('/probe')
+
+    expect(screen.getByTestId('auth-configured')).toHaveTextContent('false')
+    expect(screen.getByTestId('auth-status')).toHaveTextContent('unauthenticated')
+    expect(screen.getByTestId('auth-error')).toHaveTextContent('config_missing')
+    expect(mockFetchCurrentUser).not.toHaveBeenCalled()
+  })
+
+  it('redirects unauthenticated users from protected routes to login', async () => {
+    renderWithRoutes('/dashboard')
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { name: /welcome back/i })).toBeInTheDocument()
+    })
+  })
+
+  it('restores valid student session using backend /auth/me role (ignoring user_metadata)', async () => {
+    const session = makeSession()
+    mockGetCurrentSession.mockResolvedValue({ session, errorCode: null })
+    mockFetchCurrentUser.mockResolvedValue(STUDENT_USER)
+
+    renderWithRoutes('/dashboard')
+    await waitFor(() => {
+      expect(screen.getByText('Student Workspace Content')).toBeInTheDocument()
+    })
+    expect(mockFetchCurrentUser).toHaveBeenCalledTimes(1)
+  })
+
+  it('denies student access to faculty route with clear message', async () => {
+    mockGetCurrentSession.mockResolvedValue({
+      session: makeSession(),
+      errorCode: null,
+    })
+    mockFetchCurrentUser.mockResolvedValue(STUDENT_USER)
+
+    renderWithRoutes('/faculty/dashboard')
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { name: /access denied/i })).toBeInTheDocument()
+    })
+    expect(screen.getByText(/verified role:\s*student/i)).toBeInTheDocument()
+    expect(
+      screen.getByRole('link', { name: /go to student dashboard/i }),
+    ).toBeInTheDocument()
+    expect(screen.queryByText('Faculty Workspace Content')).not.toBeInTheDocument()
+  })
+
+  it('allows faculty access to faculty route and denies student route', async () => {
+    mockGetCurrentSession.mockResolvedValue({
+      session: makeSession({ access_token: 'faculty-token' }),
+      errorCode: null,
+    })
+    mockFetchCurrentUser.mockResolvedValue(FACULTY_USER)
+
+    const { unmount } = renderWithRoutes('/faculty/dashboard')
+    await waitFor(() => {
+      expect(screen.getByText('Faculty Workspace Content')).toBeInTheDocument()
+    })
+    unmount()
+
+    renderWithRoutes('/dashboard')
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { name: /access denied/i })).toBeInTheDocument()
+    })
+    expect(screen.queryByText('Student Workspace Content')).not.toBeInTheDocument()
+  })
+
+  it('handles expired session and backend 401 by clearing session', async () => {
+    const expiredSession = makeSession({
+      expires_at: Math.floor(Date.now() / 1000) - 60,
+    })
+    mockGetCurrentSession.mockResolvedValue({
+      session: expiredSession,
+      errorCode: null,
+    })
+
+    const { unmount } = renderWithRoutes('/probe')
+    await waitFor(() => {
+      expect(screen.getByTestId('auth-status')).toHaveTextContent('unauthenticated')
+      expect(screen.getByTestId('auth-error')).toHaveTextContent('session_expired')
+    })
+    expect(mockSignOutAccount).toHaveBeenCalledTimes(1)
+    unmount()
+
+    vi.clearAllMocks()
+    mockIsConfigured.mockReturnValue(true)
+    mockSubscribe.mockReturnValue(() => {})
+    mockSignOutAccount.mockResolvedValue({ errorCode: null })
+    mockGetCurrentSession.mockResolvedValue({
+      session: makeSession({ access_token: 'revoked-token' }),
+      errorCode: null,
+    })
+    mockFetchCurrentUser.mockRejectedValue(
+      new ApiError(401, 'HTTP_401', 'Token expired'),
+    )
+
+    renderWithRoutes('/probe')
+    await waitFor(() => {
+      expect(screen.getByTestId('auth-status')).toHaveTextContent('unauthenticated')
+      expect(screen.getByTestId('auth-error')).toHaveTextContent('session_expired')
+    })
+    expect(mockSignOutAccount).toHaveBeenCalledTimes(1)
+  })
+
+  it('denies access when backend returns 403 unprovisioned or is unreachable', async () => {
+    mockGetCurrentSession.mockResolvedValue({
+      session: makeSession(),
+      errorCode: null,
+    })
+    mockFetchCurrentUser.mockRejectedValue(
+      new ApiError(403, 'HTTP_403', 'Authenticated user is not provisioned in ARIVUBRIDGE.'),
+    )
+
+    const { unmount } = renderWithRoutes('/dashboard')
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { name: /unable to verify access/i })).toBeInTheDocument()
+      expect(screen.getByText(/not provisioned yet/i)).toBeInTheDocument()
+    })
+    expect(screen.queryByText('Student Workspace Content')).not.toBeInTheDocument()
+    unmount()
+
+    vi.clearAllMocks()
+    mockIsConfigured.mockReturnValue(true)
+    mockSubscribe.mockReturnValue(() => {})
+    mockGetCurrentSession.mockResolvedValue({
+      session: makeSession(),
+      errorCode: null,
+    })
+    mockFetchCurrentUser.mockRejectedValue(
+      new ApiError(0, 'NETWORK_ERROR', 'Unable to reach backend.'),
+    )
+
+    renderWithRoutes('/dashboard')
+    await waitFor(() => {
+      expect(screen.getByText(/unable to reach the arivubridge backend/i)).toBeInTheDocument()
+    })
+  })
+
+  it('signs in through LoginPage and navigates by verified backend role, then logs out', async () => {
+    const user = userEvent.setup()
+    mockSignInWithEmailPassword.mockResolvedValue({
+      session: makeSession({ access_token: 'fresh-faculty-token' }),
+      errorCode: null,
+    })
+    mockFetchCurrentUser.mockResolvedValue(FACULTY_USER)
+
+    renderWithRoutes('/login')
+    await user.type(screen.getByLabelText(/email address/i), 'faculty@college.edu')
+    await user.type(screen.getByLabelText(/^password/i), 'StrongPass123!')
+    await user.click(screen.getByRole('button', { name: /^sign in$/i }))
+
+    await waitFor(() => {
+      expect(screen.getByText('Faculty Workspace Content')).toBeInTheDocument()
+    })
+  })
+
+  it('shows faculty provisioning notice and honest email verification state on registration', async () => {
+    const user = userEvent.setup()
+    mockRegisterStudentAccount.mockResolvedValue({
+      session: null,
+      needsEmailVerification: true,
+      errorCode: null,
+    })
+
+    renderWithRoutes('/register')
+    expect(
+      screen.getByText(/registering as a student only/i),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByText(/authorized invitation or administrator provisioning/i),
+    ).toBeInTheDocument()
+    expect(screen.queryByLabelText(/faculty/i)).not.toBeInTheDocument()
+
+    await user.type(screen.getByLabelText(/full name/i), 'Asha Student')
+    await user.type(screen.getByLabelText(/email address/i), 'asha@college.edu')
+    await user.type(screen.getByLabelText(/college \/ institution name/i), 'Epistara Univ')
+    await user.type(screen.getByLabelText(/^password/i), 'SecurePass123!')
+    await user.type(screen.getByLabelText(/confirm password/i), 'SecurePass123!')
+    await user.click(screen.getByRole('button', { name: /create student account/i }))
+
+    await waitFor(() => {
+      expect(screen.getByText(/verify your email address/i)).toBeInTheDocument()
+    })
+  })
+
+  it('shows provisioning pending notice when signup returns a session but backend returns 403', async () => {
+    const user = userEvent.setup()
+    mockRegisterStudentAccount.mockResolvedValue({
+      session: makeSession({ access_token: 'new-signup-token' }),
+      needsEmailVerification: false,
+      errorCode: null,
+    })
+    mockFetchCurrentUser.mockRejectedValue(
+      new ApiError(403, 'HTTP_403', 'Authenticated user is not provisioned in ARIVUBRIDGE.'),
+    )
+
+    renderWithRoutes('/register')
+    await user.type(screen.getByLabelText(/full name/i), 'Ravi Student')
+    await user.type(screen.getByLabelText(/email address/i), 'ravi@college.edu')
+    await user.type(screen.getByLabelText(/college \/ institution name/i), 'Epistara Univ')
+    await user.type(screen.getByLabelText(/^password/i), 'SecurePass123!')
+    await user.type(screen.getByLabelText(/confirm password/i), 'SecurePass123!')
+    await user.click(screen.getByRole('button', { name: /create student account/i }))
+
+    await waitFor(() => {
+      expect(screen.getByText(/account provisioning pending/i)).toBeInTheDocument()
+    })
+  })
+
+  it('logs out cleanly and clears verified role', async () => {
+    const user = userEvent.setup()
+    mockGetCurrentSession.mockResolvedValue({
+      session: makeSession(),
+      errorCode: null,
+    })
+    mockFetchCurrentUser.mockResolvedValue(STUDENT_USER)
+
+    renderWithRoutes('/probe')
+    await waitFor(() => {
+      expect(screen.getByTestId('auth-status')).toHaveTextContent('authenticated')
+      expect(screen.getByTestId('auth-role')).toHaveTextContent('student')
+    })
+
+    await user.click(screen.getByRole('button', { name: /trigger logout/i }))
+    await waitFor(() => {
+      expect(mockSignOutAccount).toHaveBeenCalledTimes(1)
+      expect(screen.getByTestId('auth-status')).toHaveTextContent('unauthenticated')
+      expect(screen.getByTestId('auth-role')).toHaveTextContent('none')
+    })
+  })
+})

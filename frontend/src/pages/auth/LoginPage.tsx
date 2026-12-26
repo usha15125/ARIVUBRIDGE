@@ -1,12 +1,13 @@
-import { Info, Lock, Mail } from 'lucide-react'
-import { useState, type FormEvent } from 'react'
-import { Link } from 'react-router-dom'
+import { AlertCircle, Info, Loader2, Lock, Mail, ShieldCheck } from 'lucide-react'
+import { useEffect, useState, type FormEvent } from 'react'
+import { Link, useNavigate } from 'react-router-dom'
 import { AuthLayout } from '../../components/auth/AuthLayout'
 import { FormInput } from '../../components/ui/FormInput'
 import { PrimaryButton } from '../../components/ui/PrimaryButton'
+import { useAuth } from '../../hooks/useAuth'
 import { useLanguage } from '../../hooks/useLanguage'
 import type { AuthTranslation } from '../../i18n/authTranslations'
-import type { LoginFormValues } from '../../types/auth'
+import type { AuthErrorCode, LoginFormValues } from '../../types/auth'
 
 type LoginErrorKeys = Partial<
   Record<'email' | 'password', keyof AuthTranslation['validation']>
@@ -16,14 +17,27 @@ const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
 export function LoginPage() {
   const { t } = useLanguage()
+  const { login, isAuthenticated, role, errorCode: contextErrorCode, clearError } = useAuth()
+  const navigate = useNavigate()
+
   const [values, setValues] = useState<LoginFormValues>({
     email: '',
     password: '',
     rememberMe: false,
   })
   const [errorKeys, setErrorKeys] = useState<LoginErrorKeys>({})
+  const [submitErrorCode, setSubmitErrorCode] = useState<AuthErrorCode | null>(null)
+  const [isSubmitting, setIsSubmitting] = useState(false)
   const [showForgotNotice, setShowForgotNotice] = useState(false)
-  const [showValidatedNotice, setShowValidatedNotice] = useState(false)
+
+  useEffect(() => {
+    if (isAuthenticated && role) {
+      const target = role === 'faculty' ? '/faculty/dashboard' : '/dashboard'
+      navigate(target, { replace: true })
+    }
+  }, [isAuthenticated, role, navigate])
+
+  const activeErrorCode = submitErrorCode ?? contextErrorCode
 
   const validate = (form: LoginFormValues): LoginErrorKeys => {
     const nextErrors: LoginErrorKeys = {}
@@ -44,33 +58,49 @@ export function LoginPage() {
     return nextErrors
   }
 
-  const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
+  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     setShowForgotNotice(false)
+    setSubmitErrorCode(null)
+    clearError()
 
     const nextErrors = validate(values)
     setErrorKeys(nextErrors)
 
     if (Object.keys(nextErrors).length > 0) {
-      setShowValidatedNotice(false)
       return
     }
 
-    setShowValidatedNotice(true)
+    setIsSubmitting(true)
+    try {
+      const outcome = await login(values.email, values.password)
+      if (outcome.status === 'authenticated') {
+        const destination =
+          outcome.user.role === 'faculty' ? '/faculty/dashboard' : '/dashboard'
+        navigate(destination, { replace: true })
+        return
+      }
+      setSubmitErrorCode(outcome.errorCode)
+    } finally {
+      setIsSubmitting(false)
+    }
   }
 
   const clearFieldError = (field: keyof LoginErrorKeys) => {
     if (errorKeys[field]) {
       setErrorKeys((prev) => ({ ...prev, [field]: undefined }))
     }
-    if (showValidatedNotice) {
-      setShowValidatedNotice(false)
+    if (submitErrorCode) {
+      setSubmitErrorCode(null)
+    }
+    if (contextErrorCode) {
+      clearError()
     }
   }
 
   return (
     <AuthLayout mode="login" title={t.login.title} subtitle={t.login.subtitle}>
-      <form onSubmit={handleSubmit} noValidate className="space-y-5">
+      <form onSubmit={(e) => void handleSubmit(e)} noValidate className="space-y-5">
         <FormInput
           id="login-email"
           name="email"
@@ -80,6 +110,7 @@ export function LoginPage() {
           placeholder={t.login.emailPlaceholder}
           icon={<Mail className="h-4 w-4" />}
           required
+          disabled={isSubmitting}
           value={values.email}
           onChange={(e) => {
             setValues((prev) => ({ ...prev, email: e.target.value }))
@@ -97,6 +128,7 @@ export function LoginPage() {
           placeholder={t.login.passwordPlaceholder}
           icon={<Lock className="h-4 w-4" />}
           required
+          disabled={isSubmitting}
           value={values.password}
           onChange={(e) => {
             setValues((prev) => ({ ...prev, password: e.target.value }))
@@ -118,6 +150,7 @@ export function LoginPage() {
               id="login-remember"
               type="checkbox"
               checked={values.rememberMe}
+              disabled={isSubmitting}
               onChange={(e) =>
                 setValues((prev) => ({ ...prev, rememberMe: e.target.checked }))
               }
@@ -129,10 +162,7 @@ export function LoginPage() {
           <button
             type="button"
             aria-expanded={showForgotNotice}
-            onClick={() => {
-              setShowValidatedNotice(false)
-              setShowForgotNotice((prev) => !prev)
-            }}
+            onClick={() => setShowForgotNotice((prev) => !prev)}
             className="cursor-pointer rounded text-sm font-medium text-royal-600 transition-colors hover:text-royal-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-royal-600"
           >
             {t.login.forgotPassword}
@@ -159,27 +189,42 @@ export function LoginPage() {
           </div>
         )}
 
-        {showValidatedNotice && (
+        {activeErrorCode && (
           <div
-            role="status"
-            className="flex items-start gap-2.5 rounded-lg border border-progress-100 bg-progress-50 p-3.5 text-sm text-slate-700"
+            role="alert"
+            className="flex items-start gap-2.5 rounded-lg border border-rose-200 bg-rose-50 p-3.5 text-sm text-rose-900"
           >
-            <Info
-              className="mt-0.5 h-4 w-4 shrink-0 text-progress-700"
+            <AlertCircle
+              className="mt-0.5 h-4 w-4 shrink-0 text-rose-600"
               aria-hidden="true"
             />
-            <div>
-              <p className="font-semibold text-navy-900">
-                {t.common.backendNoticeTitle}
-              </p>
-              <p className="mt-0.5 text-xs leading-relaxed text-slate-700">
-                {t.login.validatedMessage}
-              </p>
-            </div>
+            <p className="text-xs leading-relaxed">
+              {t.authErrors[activeErrorCode]}
+            </p>
           </div>
         )}
 
-        <PrimaryButton type="submit">{t.login.submitButton}</PrimaryButton>
+        <PrimaryButton type="submit" disabled={isSubmitting}>
+          {isSubmitting && (
+            <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+          )}
+          <span>
+            {isSubmitting ? t.login.signingInButton : t.login.submitButton}
+          </span>
+        </PrimaryButton>
+
+        <div className="flex items-start gap-2.5 rounded-lg border border-slate-200 bg-slate-50/90 p-3 text-xs leading-relaxed text-slate-600">
+          <ShieldCheck
+            className="mt-0.5 h-4 w-4 shrink-0 text-royal-600"
+            aria-hidden="true"
+          />
+          <div>
+            <p className="font-semibold text-navy-900">
+              {t.login.facultyAccessNoteTitle}
+            </p>
+            <p className="mt-0.5">{t.login.facultyAccessNoteMessage}</p>
+          </div>
+        </div>
 
         <p className="pt-1 text-center text-sm text-slate-600">
           {t.login.noAccountPrompt}{' '}

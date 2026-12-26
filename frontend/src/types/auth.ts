@@ -1,5 +1,8 @@
 export type LanguageCode = 'en' | 'ta' | 'hi'
 
+/** Matches backend PostgreSQL users.role constraint (no admin role). */
+export type ApplicationRole = 'student' | 'faculty'
+
 export type AcademicYearOption =
   | ''
   | 'year_1'
@@ -36,3 +39,83 @@ export type RegisterFormErrors = Partial<
     string
   >
 >
+
+/** Mirrors backend app/schemas/auth.py StudentProfileSummary. */
+export interface StudentProfileSummary {
+  academic_year: string | null
+  degree: string | null
+  department: string | null
+  semester: string | null
+  subjects_of_interest: string[]
+  explanation_style: string
+  learning_pace: string
+  accessibility_preferences: Record<string, unknown>
+}
+
+/** Mirrors backend app/schemas/auth.py AuthenticatedUserResponse. */
+export interface AuthenticatedUser {
+  id: string
+  email: string
+  full_name: string
+  role: ApplicationRole
+  institution: string | null
+  preferred_language: string
+  is_active: boolean
+  student_profile: StudentProfileSummary | null
+}
+
+export type AuthStatus =
+  | 'loading'
+  | 'unauthenticated'
+  | 'authenticated'
+  | 'unauthorized'
+  | 'error'
+
+export type AuthErrorCode =
+  | 'config_missing'
+  | 'invalid_credentials'
+  | 'email_not_confirmed'
+  | 'user_already_exists'
+  | 'weak_password'
+  | 'rate_limited'
+  | 'session_expired'
+  | 'invalid_token'
+  | 'not_provisioned'
+  | 'account_inactive'
+  | 'auth_not_configured'
+  | 'backend_unreachable'
+  | 'network_error'
+  | 'generic_error'
+
+export type AuthRegistrationOutcome =
+  | {
+      status: 'email_verification_required'
+      email: string
+    }
+  | {
+      status: 'provisioning_pending'
+      email: string
+      errorCode: AuthErrorCode
+    }
+  | {
+      status: 'authenticated'
+      user: AuthenticatedUser
+    }
+  | {
+      status: 'error'
+      errorCode: AuthErrorCode
+    }
+
+export type AuthLoginOutcome =
+  | {
+      status: 'authenticated'
+      user: AuthenticatedUser
+    }
+  | {
+      status: 'unauthorized'
+      errorCode: AuthErrorCode
+    }
+  | {
+      status: 'error'
+      errorCode: AuthErrorCode
+    }

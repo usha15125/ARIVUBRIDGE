@@ -10,7 +10,9 @@ import {
 } from 'lucide-react'
 import { lazy, Suspense } from 'react'
 import { BrowserRouter, Route, Routes } from 'react-router-dom'
+import { ProtectedRoute } from './components/auth/ProtectedRoute'
 import { RouteLoadingFallback } from './components/ui/RouteLoadingFallback'
+import { AuthProvider } from './context/AuthContext'
 import { LanguageProvider } from './context/LanguageContext'
 
 const LoginPage = lazy(() =>
@@ -169,32 +171,66 @@ function WelcomePage() {
 function App() {
   return (
     <LanguageProvider>
-      <BrowserRouter>
-        <Suspense
-          fallback={
-            <div className="min-h-screen bg-slate-50 p-6">
-              <div className="mx-auto max-w-4xl">
-                <RouteLoadingFallback />
+      <AuthProvider>
+        <BrowserRouter>
+          <Suspense
+            fallback={
+              <div className="min-h-screen bg-slate-50 p-6">
+                <div className="mx-auto max-w-4xl">
+                  <RouteLoadingFallback />
+                </div>
               </div>
-            </div>
-          }
-        >
-          <Routes>
-            <Route path="/" element={<WelcomePage />} />
-            <Route path="/login" element={<LoginPage />} />
-            <Route path="/register" element={<RegisterPage />} />
-            <Route path="/dashboard" element={<StudentDashboardPage />} />
-            <Route
-              path="/dashboard/assessment/:subjectId"
-              element={<StudentDashboardPage />}
-            />
-            <Route path="/dashboard/:section" element={<StudentDashboardPage />} />
-            <Route path="/faculty/dashboard" element={<FacultyDashboardPage />} />
-            <Route path="/faculty/analytics" element={<FacultyAnalyticsPage />} />
-            <Route path="*" element={<WelcomePage />} />
-          </Routes>
-        </Suspense>
-      </BrowserRouter>
+            }
+          >
+            <Routes>
+              <Route path="/" element={<WelcomePage />} />
+              <Route path="/login" element={<LoginPage />} />
+              <Route path="/register" element={<RegisterPage />} />
+              <Route
+                path="/dashboard"
+                element={
+                  <ProtectedRoute allowedRoles={['student']}>
+                    <StudentDashboardPage />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/dashboard/assessment/:subjectId"
+                element={
+                  <ProtectedRoute allowedRoles={['student']}>
+                    <StudentDashboardPage />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/dashboard/:section"
+                element={
+                  <ProtectedRoute allowedRoles={['student']}>
+                    <StudentDashboardPage />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/faculty/dashboard"
+                element={
+                  <ProtectedRoute allowedRoles={['faculty']}>
+                    <FacultyDashboardPage />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/faculty/analytics"
+                element={
+                  <ProtectedRoute allowedRoles={['faculty']}>
+                    <FacultyAnalyticsPage />
+                  </ProtectedRoute>
+                }
+              />
+              <Route path="*" element={<WelcomePage />} />
+            </Routes>
+          </Suspense>
+        </BrowserRouter>
+      </AuthProvider>
     </LanguageProvider>
   )
 }

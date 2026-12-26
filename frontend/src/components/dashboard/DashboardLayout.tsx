@@ -8,6 +8,7 @@ import {
   GitFork,
   Info,
   LayoutDashboard,
+  LogOut,
   Menu,
   MessageSquareText,
   Settings,
@@ -16,7 +17,8 @@ import {
   X,
 } from 'lucide-react'
 import { useEffect, useState, type ComponentType, type ReactNode } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
+import { useAuth } from '../../hooks/useAuth'
 import { useLanguage } from '../../hooks/useLanguage'
 import { DASHBOARD_TRANSLATIONS } from '../../i18n/dashboardTranslations'
 import type { DashboardSectionId } from '../../types/dashboard'
@@ -49,9 +51,17 @@ export function DashboardLayout({
   activeSection,
   children,
 }: DashboardLayoutProps) {
-  const { language } = useLanguage()
+  const { language, t } = useLanguage()
+  const { logout } = useAuth()
+  const navigate = useNavigate()
   const dt = DASHBOARD_TRANSLATIONS[language]
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
+
+  const handleLogout = async () => {
+    setMobileMenuOpen(false)
+    await logout()
+    navigate('/login', { replace: true })
+  }
 
   useEffect(() => {
     if (!mobileMenuOpen) return
@@ -152,6 +162,15 @@ export function DashboardLayout({
           <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
           <span>{dt.nav.backToHome}</span>
         </Link>
+
+        <button
+          type="button"
+          onClick={() => void handleLogout()}
+          className="flex w-full cursor-pointer items-center gap-2 rounded-lg border border-rose-400/25 bg-rose-500/10 px-3 py-2 text-xs font-medium text-rose-100 transition-colors hover:bg-rose-500/20 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-progress-300"
+        >
+          <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
+          <span>{t.common.signOut}</span>
+        </button>
       </div>
     </div>
   )

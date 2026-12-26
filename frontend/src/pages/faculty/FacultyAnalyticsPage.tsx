@@ -2,11 +2,12 @@ import {
   ArrowLeft,
   ArrowRight,
   BarChart3,
+  LogOut,
   ShieldAlert,
   Sparkles,
 } from 'lucide-react'
 import { useMemo, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { ClassPerformanceCharts } from '../../components/faculty/ClassPerformanceCharts'
 import { ClassSelector } from '../../components/faculty/ClassSelector'
 import { FacultyOverviewCards } from '../../components/faculty/FacultyOverviewCards'
@@ -15,6 +16,7 @@ import { AnalyticsExportButton } from '../../components/learning-analytics/Analy
 import { LearningTrendChart } from '../../components/learning-analytics/LearningTrendChart'
 import { BrandLogo } from '../../components/ui/BrandLogo'
 import { LanguageSwitcher } from '../../components/ui/LanguageSwitcher'
+import { useAuth } from '../../hooks/useAuth'
 import { useLanguage } from '../../hooks/useLanguage'
 import { LEARNING_ANALYTICS_TRANSLATIONS } from '../../i18n/learningAnalyticsTranslations'
 import {
@@ -29,9 +31,16 @@ import {
 import type { SubjectId } from '../../types/assessment'
 
 export function FacultyAnalyticsPage() {
-  const { language } = useLanguage()
+  const { language, t } = useLanguage()
+  const { logout } = useAuth()
+  const navigate = useNavigate()
   const lat = LEARNING_ANALYTICS_TRANSLATIONS[language]
   const classes = useMemo(() => getFacultyDemoClasses(), [])
+
+  const handleLogout = async () => {
+    await logout()
+    navigate('/login', { replace: true })
+  }
 
   const [selectedClassId, setSelectedClassId] = useState(classes[0].id)
   const [subjectFilter, setSubjectFilter] = useState<'all' | SubjectId>('all')
@@ -86,7 +95,17 @@ export function FacultyAnalyticsPage() {
               <span>{lat.faculty.backToFaculty}</span>
             </Link>
           </div>
-          <LanguageSwitcher variant="surface" />
+          <div className="flex items-center gap-2.5">
+            <LanguageSwitcher variant="surface" />
+            <button
+              type="button"
+              onClick={() => void handleLogout()}
+              className="inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-navy-900 transition-colors hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-royal-600"
+            >
+              <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>{t.common.signOut}</span>
+            </button>
+          </div>
         </div>
       </header>
 

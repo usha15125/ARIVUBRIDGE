@@ -1,18 +1,22 @@
 import {
+  AlertCircle,
   Building2,
   Calendar,
   Check,
   ChevronDown,
   Info,
+  Loader2,
   Lock,
   Mail,
+  ShieldAlert,
   User,
 } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { AuthLayout } from '../../components/auth/AuthLayout'
 import { FormInput } from '../../components/ui/FormInput'
 import { PrimaryButton } from '../../components/ui/PrimaryButton'
+import { useAuth } from '../../hooks/useAuth'
 import { useLanguage } from '../../hooks/useLanguage'
 import {
   LANGUAGE_OPTIONS,
@@ -20,6 +24,7 @@ import {
 } from '../../i18n/authTranslations'
 import type {
   AcademicYearOption,
+  AuthErrorCode,
   LanguageCode,
   RegisterFormValues,
 } from '../../types/auth'
@@ -30,6 +35,11 @@ type RegisterErrorKeys = Partial<
     keyof AuthTranslation['validation']
   >
 >
+
+type RegistrationNotice =
+  | { kind: 'email_verification_required' }
+  | { kind: 'provisioning_pending'; errorCode: AuthErrorCode }
+  | null
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
@@ -61,6 +71,9 @@ function getPasswordStrength(password: string): {
 
 export function RegisterPage() {
   const { language, setLanguage, t } = useLanguage()
+  const { registerStudent, clearError } = useAuth()
+  const navigate = useNavigate()
+
   const [values, setValues] = useState<RegisterFormValues>({
     fullName: '',
     email: '',
@@ -71,7 +84,11 @@ export function RegisterPage() {
     confirmPassword: '',
   })
   const [errorKeys, setErrorKeys] = useState<RegisterErrorKeys>({})
-  const [showValidatedNotice, setShowValidatedNotice] = useState(false)
+  const [submitErrorCode, setSubmitErrorCode] = useState<AuthErrorCode | null>(
+    null,
+  )
+  const [notice, setNotice] = useState<RegistrationNotice>(null)
+  const [isSubmitting, setIsSubmitting] = useState(false)
 
   const passwordStrength = getPasswordStrength(values.password)
 
@@ -112,31 +129,54 @@ export function RegisterPage() {
     if (errorKeys[field]) {
       setErrorKeys((prev) => ({ ...prev, [field]: undefined }))
     }
-    if (showValidatedNotice) {
-      setShowValidatedNotice(false)
-    }
+    if (submitErrorCode) setSubmitErrorCode(null)
+    if (notice) setNotice(null)
+    clearError()
   }
 
   const handleLanguageSelect = (code: LanguageCode) => {
     setValues((prev) => ({ ...prev, preferredLanguage: code }))
     setLanguage(code)
-    if (showValidatedNotice) {
-      setShowValidatedNotice(false)
-    }
+    if (notice) setNotice(null)
   }
 
-  const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
+  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
+    setSubmitErrorCode(null)
+    setNotice(null)
+    clearError()
 
     const nextErrors = validate(values)
     setErrorKeys(nextErrors)
 
     if (Object.keys(nextErrors).length > 0) {
-      setShowValidatedNotice(false)
       return
     }
 
-    setShowValidatedNotice(true)
+    setIsSubmitting(true)
+    try {
+      const outcome = await registerStudent(values)
+      if (outcome.status === 'authenticated') {
+        const destination =
+          outcome.user.role === 'faculty' ? '/faculty/dashboard' : '/dashboard'
+        navigate(destination, { replace: true })
+        return
+      }
+      if (outcome.status === 'email_verification_required') {
+        setNotice({ kind: 'email_verification_required' })
+        return
+      }
+      if (outcome.status === 'provisioning_pending') {
+        setNotice({
+          kind: 'provisioning_pending',
+          errorCode: outcome.errorCode,
+        })
+        return
+      }
+      setSubmitErrorCode(outcome.errorCode)
+    } finally {
+      setIsSubmitting(false)
+    }
   }
 
   return (
@@ -145,7 +185,20 @@ export function RegisterPage() {
       title={t.register.title}
       subtitle={t.register.subtitle}
     >
-      <form onSubmit={handleSubmit} noValidate className="space-y-4">
+      <div className="mb-5 flex items-start gap-2.5 rounded-lg border border-amber-200 bg-amber-50/90 p-3 text-xs leading-relaxed text-amber-950">
+        <ShieldAlert
+          className="mt-0.5 h-4 w-4 shrink-0 text-amber-700"
+          aria-hidden="true"
+        />
+        <div>
+          <p className="font-semibold">
+            {t.register.facultyProvisioningTitle}
+          </p>
+          <p className="mt-0.5">{t.register.facultyProvisioningMessage}</p>
+        </div>
+      </div>
+
+      <form onSubmit={(e) => void handleSubmit(e)} noValidate className="space-y-4">
         <FormInput
           id="register-full-name"
           name="fullName"
@@ -155,6 +208,7 @@ export function RegisterPage() {
           placeholder={t.register.fullNamePlaceholder}
           icon={<User className="h-4 w-4" />}
           required
+          disabled={isSubmitting}
           value={values.fullName}
           onChange={(e) => {
             setValues((prev) => ({ ...prev, fullName: e.target.value }))
@@ -174,6 +228,7 @@ export function RegisterPage() {
           placeholder={t.register.emailPlaceholder}
           icon={<Mail className="h-4 w-4" />}
           required
+          disabled={isSubmitting}
           value={values.email}
           onChange={(e) => {
             setValues((prev) => ({ ...prev, email: e.target.value }))
@@ -191,6 +246,7 @@ export function RegisterPage() {
           placeholder={t.register.institutionPlaceholder}
           icon={<Building2 className="h-4 w-4" />}
           required
+          disabled={isSubmitting}
           value={values.institution}
           onChange={(e) => {
             setValues((prev) => ({ ...prev, institution: e.target.value }))
@@ -224,15 +280,16 @@ export function RegisterPage() {
             <select
               id="register-academic-year"
               name="academicYear"
+              disabled={isSubmitting}
               value={values.academicYear}
               onChange={(e) => {
                 setValues((prev) => ({
                   ...prev,
                   academicYear: e.target.value as AcademicYearOption,
                 }))
-                if (showValidatedNotice) setShowValidatedNotice(false)
+                if (notice) setNotice(null)
               }}
-              className="h-11 w-full appearance-none rounded-lg border border-slate-400/80 bg-white pl-10 pr-9 text-sm text-slate-900 transition-all duration-200 hover:border-slate-500 focus:border-royal-600 focus:outline-none focus:ring-2 focus:ring-royal-100"
+              className="h-11 w-full appearance-none rounded-lg border border-slate-400/80 bg-white pl-10 pr-9 text-sm text-slate-900 transition-all duration-200 hover:border-slate-500 focus:border-royal-600 focus:outline-none focus:ring-2 focus:ring-royal-100 disabled:opacity-60"
             >
               {ACADEMIC_YEAR_VALUES.map((option) => (
                 <option key={option || 'empty'} value={option}>
@@ -262,10 +319,11 @@ export function RegisterPage() {
                 <button
                   key={option.code}
                   type="button"
+                  disabled={isSubmitting}
                   onClick={() => handleLanguageSelect(option.code)}
                   aria-pressed={isSelected}
                   lang={option.code}
-                  className={`flex h-11 cursor-pointer items-center justify-center gap-1.5 rounded-lg border px-2 text-sm font-medium transition-all duration-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-royal-600 ${
+                  className={`flex h-11 cursor-pointer items-center justify-center gap-1.5 rounded-lg border px-2 text-sm font-medium transition-all duration-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-royal-600 disabled:opacity-60 ${
                     isSelected
                       ? 'border-progress-600 bg-progress-50 text-navy-900 ring-1 ring-progress-500/30'
                       : 'border-slate-200 bg-white text-slate-700 hover:border-slate-300 hover:bg-slate-50'
@@ -299,6 +357,7 @@ export function RegisterPage() {
             hint={t.register.passwordHint}
             icon={<Lock className="h-4 w-4" />}
             required
+            disabled={isSubmitting}
             value={values.password}
             onChange={(e) => {
               setValues((prev) => ({ ...prev, password: e.target.value }))
@@ -356,6 +415,7 @@ export function RegisterPage() {
           placeholder={t.register.confirmPasswordPlaceholder}
           icon={<Lock className="h-4 w-4" />}
           required
+          disabled={isSubmitting}
           value={values.confirmPassword}
           onChange={(e) => {
             setValues((prev) => ({ ...prev, confirmPassword: e.target.value }))
@@ -370,7 +430,7 @@ export function RegisterPage() {
           }
         />
 
-        {showValidatedNotice && (
+        {notice?.kind === 'email_verification_required' && (
           <div
             role="status"
             className="flex items-start gap-2.5 rounded-lg border border-progress-100 bg-progress-50 p-3.5 text-sm text-slate-700"
@@ -381,18 +441,60 @@ export function RegisterPage() {
             />
             <div>
               <p className="font-semibold text-navy-900">
-                {t.common.backendNoticeTitle}
+                {t.register.emailVerificationTitle}
               </p>
               <p className="mt-0.5 text-xs leading-relaxed text-slate-700">
-                {t.register.validatedMessage}
+                {t.register.emailVerificationMessage}
               </p>
             </div>
           </div>
         )}
 
+        {notice?.kind === 'provisioning_pending' && (
+          <div
+            role="status"
+            className="flex items-start gap-2.5 rounded-lg border border-amber-200 bg-amber-50 p-3.5 text-sm text-amber-950"
+          >
+            <Info
+              className="mt-0.5 h-4 w-4 shrink-0 text-amber-700"
+              aria-hidden="true"
+            />
+            <div>
+              <p className="font-semibold">
+                {t.register.provisioningPendingTitle}
+              </p>
+              <p className="mt-0.5 text-xs leading-relaxed">
+                {t.register.provisioningPendingMessage}
+              </p>
+            </div>
+          </div>
+        )}
+
+        {submitErrorCode && (
+          <div
+            role="alert"
+            className="flex items-start gap-2.5 rounded-lg border border-rose-200 bg-rose-50 p-3.5 text-sm text-rose-900"
+          >
+            <AlertCircle
+              className="mt-0.5 h-4 w-4 shrink-0 text-rose-600"
+              aria-hidden="true"
+            />
+            <p className="text-xs leading-relaxed">
+              {t.authErrors[submitErrorCode]}
+            </p>
+          </div>
+        )}
+
         <div className="pt-1">
-          <PrimaryButton type="submit">
-            {t.register.submitButton}
+          <PrimaryButton type="submit" disabled={isSubmitting}>
+            {isSubmitting && (
+              <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+            )}
+            <span>
+              {isSubmitting
+                ? t.register.creatingAccountButton
+                : t.register.submitButton}
+            </span>
           </PrimaryButton>
         </div>
 
