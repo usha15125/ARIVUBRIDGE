@@ -19,6 +19,7 @@ import type {
   ApiConceptPathwayResponse,
   ApiKnowledgeGraphResponse,
 } from '../types/knowledgeGraphApi'
+import type { ApiLearningAnalyticsResponse } from '../types/learningAnalyticsApi'
 import type {
   ApiLgfHistoryItem,
   ApiLgfProfileResponse,
@@ -552,4 +553,20 @@ export async function deleteLearningGoal(
   if (!response.ok) {
     throw new ApiError(response.status, `HTTP_${response.status}`, 'Request failed.')
   }
+}
+
+export async function fetchMyLearningAnalytics(
+  accessToken: string,
+  subjectId?: string | null,
+  signal?: AbortSignal,
+): Promise<ApiLearningAnalyticsResponse> {
+  const qs = subjectId ? `?subject_id=${encodeURIComponent(subjectId)}` : ''
+  return apiRequest<ApiLearningAnalyticsResponse>(
+    `/api/v1/learning-analytics/me${qs}`,
+    {
+      method: 'GET',
+      accessToken,
+      signal,
+    },
+  )
 }

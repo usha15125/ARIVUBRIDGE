@@ -242,3 +242,4 @@ def test_auth_me_requires_authentication_live() -> None:
     assert client.get("/api/v1/academic-monitor/me").status_code == 401
     assert client.get("/api/v1/academic-monitor/goals").status_code == 401
     assert client.post("/api/v1/academic-monitor/goals", json={}).status_code == 401
+    assert client.get("/api/v1/learning-analytics/me").status_code == 401

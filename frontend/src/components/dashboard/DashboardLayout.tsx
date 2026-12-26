@@ -65,7 +65,8 @@ export function DashboardLayout({
     activeSection === 'lgf' ||
     activeSection === 'knowledge-graph' ||
     activeSection === 'mentor' ||
-    activeSection === 'academic-monitor'
+    activeSection === 'academic-monitor' ||
+    activeSection === 'analytics'
   const showBanner = !isLiveSession || !isLiveBackendSection
 
   const handleLogout = async () => {

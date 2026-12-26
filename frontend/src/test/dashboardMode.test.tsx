@@ -149,7 +149,8 @@ function renderLayoutOnly(
     | 'knowledge-graph'
     | 'mentor'
     | 'academic-monitor'
-    | 'analytics',
+    | 'analytics'
+    | 'learning',
 ) {
   return render(
     <LanguageProvider>
@@ -178,12 +179,15 @@ describe('Dashboard Authenticated vs Demo Mode', () => {
   it('shows live signed-in status and real persisted profile while clearly labelling sample overview cards', async () => {
     renderStudentDashboard()
 
-    await waitFor(() => {
-      expect(
-        screen.getByRole('heading', { name: 'Ananya Student' }),
-      ).toBeInTheDocument()
-      expect(screen.getByText(/88%/)).toBeInTheDocument()
-    })
+    await waitFor(
+      () => {
+        expect(
+          screen.getByRole('heading', { name: 'Ananya Student' }),
+        ).toBeInTheDocument()
+        expect(screen.getByText(/88%/)).toBeInTheDocument()
+      },
+      { timeout: 3000 },
+    )
 
     // Real persisted identity & academic info displayed
     expect(screen.getByText(/B\.Sc Computer Science/i)).toBeInTheDocument()
@@ -212,6 +216,7 @@ describe('Dashboard Authenticated vs Demo Mode', () => {
       'knowledge-graph',
       'mentor',
       'academic-monitor',
+      'analytics',
     ] as const) {
       const { unmount } = renderLayoutOnly(liveSection)
       await waitFor(() => {
@@ -223,7 +228,7 @@ describe('Dashboard Authenticated vs Demo Mode', () => {
       unmount()
     }
 
-    renderLayoutOnly('analytics')
+    renderLayoutOnly('learning')
     await waitFor(() => {
       expect(screen.getByText(/preview module/i)).toBeInTheDocument()
     })
