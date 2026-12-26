@@ -159,6 +159,28 @@ class Settings(BaseSettings):
         description="HTTP timeout for fetching JWKS signing keys in seconds.",
     )
 
+    # Google Gemini AI provider settings (backend-only; NEVER exposed to frontend).
+    gemini_api_key: Optional[SecretStr] = Field(
+        default=None,
+        description="Google Gemini API key read strictly on the backend from backend/.env.",
+    )
+    gemini_model: str = Field(
+        default="gemini-3.5-flash-lite",
+        description="Gemini model identifier used by the AI Faculty Mentor provider.",
+    )
+    gemini_timeout_seconds: float = Field(
+        default=20.0,
+        ge=1.0,
+        le=60.0,
+        description="Request timeout in seconds for Gemini API calls.",
+    )
+    gemini_max_output_tokens: int = Field(
+        default=2048,
+        ge=256,
+        le=8192,
+        description="Upper bound on generated tokens per mentor reply (2048+ recommended for Tamil/Hindi).",
+    )
+
     @field_validator("cors_origins", "supabase_jwt_algorithms", mode="before")
     @classmethod
     def parse_comma_separated_list(cls, value: object) -> object:
@@ -308,6 +330,21 @@ class Settings(BaseSettings):
             and self.get_supabase_jwks_url() is not None
             and not self.has_placeholder_supabase_auth_config()
         )
+
+    def get_gemini_api_key(self) -> Optional[str]:
+        """Return the configured Gemini API key (backend-only; never log or expose)."""
+        if self.gemini_api_key is None:
+            return None
+        raw = self.gemini_api_key.get_secret_value().strip()
+        return raw or None
+
+    def is_gemini_configured(self) -> bool:
+        """Return True when GEMINI_API_KEY is non-empty and not a placeholder."""
+        key = self.get_gemini_api_key()
+        if not key:
+            return False
+        lowered = key.lower()
+        return not any(marker in lowered for marker in _PLACEHOLDER_MARKERS)
 
 
 @lru_cache

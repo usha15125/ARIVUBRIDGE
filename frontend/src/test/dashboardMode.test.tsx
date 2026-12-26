@@ -141,7 +141,15 @@ function renderStudentDashboard() {
 }
 
 function renderLayoutOnly(
-  section: 'overview' | 'profile' | 'assessment' | 'lgf' | 'knowledge-graph' | 'mentor',
+  section:
+    | 'overview'
+    | 'profile'
+    | 'assessment'
+    | 'lgf'
+    | 'knowledge-graph'
+    | 'mentor'
+    | 'academic-monitor'
+    | 'analytics',
 ) {
   return render(
     <LanguageProvider>
@@ -197,7 +205,14 @@ describe('Dashboard Authenticated vs Demo Mode', () => {
   })
 
   it('hides the redundant layout banner on live backend sections (profile/assessment/lgf/knowledge-graph) and shows Preview Module on pending sections', async () => {
-    for (const liveSection of ['profile', 'assessment', 'lgf', 'knowledge-graph'] as const) {
+    for (const liveSection of [
+      'profile',
+      'assessment',
+      'lgf',
+      'knowledge-graph',
+      'mentor',
+      'academic-monitor',
+    ] as const) {
       const { unmount } = renderLayoutOnly(liveSection)
       await waitFor(() => {
         expect(screen.getByText('ananya@gmail.com')).toBeInTheDocument()
@@ -208,7 +223,7 @@ describe('Dashboard Authenticated vs Demo Mode', () => {
       unmount()
     }
 
-    renderLayoutOnly('mentor')
+    renderLayoutOnly('analytics')
     await waitFor(() => {
       expect(screen.getByText(/preview module/i)).toBeInTheDocument()
     })

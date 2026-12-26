@@ -1,5 +1,9 @@
 import { getApiBaseUrl } from '../config/env'
 import type {
+  ApiAcademicMonitorResponse,
+  ApiLearningGoal,
+} from '../types/academicMonitorApi'
+import type {
   ApiAssessmentHistoryItem,
   ApiAssessmentSessionCreateResponse,
   ApiAssessmentSessionResults,
@@ -20,6 +24,14 @@ import type {
   ApiLgfProfileResponse,
   ApiLgfRefreshResponse,
 } from '../types/lgfApi'
+import type {
+  ApiMentorConversationDetail,
+  ApiMentorConversationSummary,
+  ApiMentorDifficultyLevel,
+  ApiMentorLearningMode,
+  ApiMentorStatusResponse,
+  ApiSendMentorMessageResponse,
+} from '../types/mentorApi'
 import type {
   PersistedProfileCompletion,
   PersistedStudentProfileResponse,
@@ -369,4 +381,175 @@ export async function fetchMyConceptPathway(
       signal,
     },
   )
+}
+
+/** Fetches backend Gemini AI availability status without exposing any secret keys. */
+export async function fetchMentorStatus(
+  accessToken: string,
+  signal?: AbortSignal,
+): Promise<ApiMentorStatusResponse> {
+  return apiRequest<ApiMentorStatusResponse>('/api/v1/mentor/status', {
+    method: 'GET',
+    accessToken,
+    signal,
+  })
+}
+
+export async function fetchMentorConversations(
+  accessToken: string,
+  signal?: AbortSignal,
+): Promise<ApiMentorConversationSummary[]> {
+  return apiRequest<ApiMentorConversationSummary[]>(
+    '/api/v1/mentor/conversations',
+    {
+      method: 'GET',
+      accessToken,
+      signal,
+    },
+  )
+}
+
+export async function createMentorConversation(
+  accessToken: string,
+  payload: {
+    subject_id?: string | null
+    concept_id?: string | null
+    preferred_language: 'en' | 'ta' | 'hi'
+    learning_mode: ApiMentorLearningMode
+    title?: string | null
+  },
+): Promise<ApiMentorConversationDetail> {
+  return apiRequest<ApiMentorConversationDetail>(
+    '/api/v1/mentor/conversations',
+    {
+      method: 'POST',
+      accessToken,
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    },
+  )
+}
+
+export async function fetchMentorConversation(
+  accessToken: string,
+  conversationId: string,
+  signal?: AbortSignal,
+): Promise<ApiMentorConversationDetail> {
+  return apiRequest<ApiMentorConversationDetail>(
+    `/api/v1/mentor/conversations/${encodeURIComponent(conversationId)}`,
+    {
+      method: 'GET',
+      accessToken,
+      signal,
+    },
+  )
+}
+
+export async function deleteMentorConversation(
+  accessToken: string,
+  conversationId: string,
+): Promise<void> {
+  const response = await fetch(
+    `${getApiBaseUrl()}/api/v1/mentor/conversations/${encodeURIComponent(conversationId)}`,
+    {
+      method: 'DELETE',
+      headers: {
+        Accept: 'application/json',
+        Authorization: `Bearer ${accessToken}`,
+      },
+    },
+  )
+  if (!response.ok) {
+    throw new ApiError(response.status, `HTTP_${response.status}`, 'Request failed.')
+  }
+}
+
+export async function sendMentorMessage(
+  accessToken: string,
+  conversationId: string,
+  payload: {
+    content: string
+    preferred_language?: 'en' | 'ta' | 'hi'
+    learning_mode?: ApiMentorLearningMode
+    subject_id?: string | null
+    concept_id?: string | null
+    difficulty_level?: ApiMentorDifficultyLevel | null
+  },
+): Promise<ApiSendMentorMessageResponse> {
+  return apiRequest<ApiSendMentorMessageResponse>(
+    `/api/v1/mentor/conversations/${encodeURIComponent(conversationId)}/messages`,
+    {
+      method: 'POST',
+      accessToken,
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    },
+  )
+}
+
+export async function fetchMyAcademicMonitor(
+  accessToken: string,
+  signal?: AbortSignal,
+): Promise<ApiAcademicMonitorResponse> {
+  return apiRequest<ApiAcademicMonitorResponse>('/api/v1/academic-monitor/me', {
+    method: 'GET',
+    accessToken,
+    signal,
+  })
+}
+
+export async function createLearningGoal(
+  accessToken: string,
+  payload: {
+    subject_id: string
+    concept_id?: string | null
+    title: string
+    target_date: string
+  },
+): Promise<ApiLearningGoal> {
+  return apiRequest<ApiLearningGoal>('/api/v1/academic-monitor/goals', {
+    method: 'POST',
+    accessToken,
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  })
+}
+
+export async function updateLearningGoal(
+  accessToken: string,
+  goalId: string,
+  payload: {
+    title?: string
+    target_date?: string
+    completed?: boolean
+  },
+): Promise<ApiLearningGoal> {
+  return apiRequest<ApiLearningGoal>(
+    `/api/v1/academic-monitor/goals/${encodeURIComponent(goalId)}`,
+    {
+      method: 'PATCH',
+      accessToken,
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    },
+  )
+}
+
+export async function deleteLearningGoal(
+  accessToken: string,
+  goalId: string,
+): Promise<void> {
+  const response = await fetch(
+    `${getApiBaseUrl()}/api/v1/academic-monitor/goals/${encodeURIComponent(goalId)}`,
+    {
+      method: 'DELETE',
+      headers: {
+        Accept: 'application/json',
+        Authorization: `Bearer ${accessToken}`,
+      },
+    },
+  )
+  if (!response.ok) {
+    throw new ApiError(response.status, `HTTP_${response.status}`, 'Request failed.')
+  }
 }
