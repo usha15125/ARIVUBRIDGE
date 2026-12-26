@@ -164,6 +164,41 @@ def test_settings_rejects_disallowed_jwt_algorithms() -> None:
         _make_settings(supabase_jwt_algorithms=["none"])
     with pytest.raises(ValidationError):
         _make_settings(supabase_jwt_algorithms=[])
+    with pytest.raises(ValidationError):
+        _make_settings(supabase_jwt_algorithms="ES256,HS256")
+    with pytest.raises(ValidationError):
+        _make_settings(supabase_jwt_algorithms="none")
+    with pytest.raises(ValidationError):
+        _make_settings(supabase_jwt_algorithms="")
+    with pytest.raises(ValidationError):
+        _make_settings(supabase_jwt_algorithms="ES256,UNKNOWN")
+
+
+def test_settings_parses_comma_separated_and_json_algorithms_from_env_and_dotenv(
+    tmp_path: Any,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    env_file = tmp_path / ".env"
+    env_file.write_text(
+        "SUPABASE_JWT_ALGORITHMS=ES256,RS256,EdDSA\n"
+        "CORS_ORIGINS=http://localhost:5173, http://127.0.0.1:5173\n",
+        encoding="utf-8",
+    )
+    from_dotenv = Settings(_env_file=env_file)
+    assert from_dotenv.supabase_jwt_algorithms == ["ES256", "RS256", "EdDSA"]
+    assert from_dotenv.cors_origins == ["http://localhost:5173", "http://127.0.0.1:5173"]
+
+    monkeypatch.setenv("SUPABASE_JWT_ALGORITHMS", " ES256 , RS256 ")
+    from_env = Settings(_env_file=None)
+    assert from_env.supabase_jwt_algorithms == ["ES256", "RS256"]
+
+    monkeypatch.setenv("SUPABASE_JWT_ALGORITHMS", '["ES256", "EdDSA"]')
+    from_json_env = Settings(_env_file=None)
+    assert from_json_env.supabase_jwt_algorithms == ["ES256", "EdDSA"]
+
+    monkeypatch.setenv("SUPABASE_JWT_ALGORITHMS", "ES256,HS256")
+    with pytest.raises(ValidationError):
+        Settings(_env_file=None)
 
 
 def test_settings_derives_issuer_and_jwks_and_detects_placeholders() -> None:
@@ -171,6 +206,23 @@ def test_settings_derives_issuer_and_jwks_and_detects_placeholders() -> None:
     assert s.get_supabase_jwt_issuer() == TEST_ISSUER
     assert s.get_supabase_jwks_url() == TEST_JWKS_URL
     assert s.is_supabase_auth_configured() is True
+
+    # Handle Data API URLs copied from Dashboard -> Settings -> Data API (ends with /rest/v1).
+    from_data_api = _make_settings(supabase_url="https://demo-ref.supabase.co/rest/v1/")
+    assert from_data_api.get_supabase_jwt_issuer() == TEST_ISSUER
+    assert from_data_api.get_supabase_jwks_url() == TEST_JWKS_URL
+
+    # Explicit issuer / JWKS overrides remain respected verbatim.
+    explicit = _make_settings(
+        supabase_url="https://demo-ref.supabase.co/rest/v1",
+        supabase_jwt_issuer="https://custom-issuer.example.com/auth/v1",
+        supabase_jwks_url="https://custom-issuer.example.com/auth/v1/.well-known/jwks.json",
+    )
+    assert explicit.get_supabase_jwt_issuer() == "https://custom-issuer.example.com/auth/v1"
+    assert (
+        explicit.get_supabase_jwks_url()
+        == "https://custom-issuer.example.com/auth/v1/.well-known/jwks.json"
+    )
 
     placeholder = _make_settings(supabase_url="https://YOUR_PROJECT_REF.supabase.co")
     assert placeholder.has_placeholder_supabase_auth_config() is True

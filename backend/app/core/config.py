@@ -1,12 +1,13 @@
 """Application settings managed with Pydantic Settings."""
 
+import json
 from functools import lru_cache
 from pathlib import Path
-from typing import Literal, Optional
+from typing import Annotated, Literal, Optional
 from urllib.parse import urlsplit
 
 from pydantic import Field, SecretStr, field_validator
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 EnvironmentType = Literal["development", "testing", "production"]
 LogLevelType = Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"]
@@ -64,7 +65,7 @@ class Settings(BaseSettings):
         default="INFO",
         description="Standard Python logging level.",
     )
-    cors_origins: list[str] = Field(
+    cors_origins: Annotated[list[str], NoDecode] = Field(
         default_factory=lambda: [
             "http://localhost:5173",
             "http://127.0.0.1:5173",
@@ -141,7 +142,7 @@ class Settings(BaseSettings):
         default="authenticated",
         description="Expected JWT audience claim for signed-in Supabase Auth users.",
     )
-    supabase_jwt_algorithms: list[AllowedJwtAlgorithm] = Field(
+    supabase_jwt_algorithms: Annotated[list[AllowedJwtAlgorithm], NoDecode] = Field(
         default_factory=lambda: ["ES256", "RS256", "EdDSA"],
         description="Explicit asymmetric JWT signing algorithms permitted for JWKS verification.",
     )
@@ -161,13 +162,19 @@ class Settings(BaseSettings):
     @field_validator("cors_origins", "supabase_jwt_algorithms", mode="before")
     @classmethod
     def parse_comma_separated_list(cls, value: object) -> object:
-        """Accept either a comma-separated string or a list."""
+        """Accept either a comma-separated string, JSON array string, or list."""
         if isinstance(value, str):
             stripped = value.strip()
             if not stripped:
                 return []
             if stripped.startswith("["):
-                return stripped
+                try:
+                    parsed = json.loads(stripped)
+                except json.JSONDecodeError as exc:
+                    raise ValueError("Invalid JSON list format in environment variable.") from exc
+                if not isinstance(parsed, list):
+                    raise ValueError("Expected a JSON array or comma-separated string.")
+                return [str(item).strip() for item in parsed if str(item).strip()]
             return [item.strip() for item in stripped.split(",") if item.strip()]
         return value
 
@@ -253,20 +260,38 @@ class Settings(BaseSettings):
                     return mode
         return self.database_ssl_mode
 
+    def _get_supabase_project_origin(self) -> Optional[str]:
+        """Return the base Supabase project URL without a trailing Data API '/rest/v1' suffix.
+
+        Users often copy the Data API URL (``https://<ref>.supabase.co/rest/v1``)
+        from Dashboard -> Settings -> Data API instead of the base project URL.
+        Stripping only ``/rest/v1`` ensures issuer and JWKS URLs always resolve to
+        ``/auth/v1`` and ``/auth/v1/.well-known/jwks.json`` without changing the host.
+        """
+        if not self.supabase_url:
+            return None
+        parsed = urlsplit(self.supabase_url)
+        path = parsed.path.rstrip("/")
+        if path == "/rest/v1":
+            return f"{parsed.scheme}://{parsed.netloc}"
+        return self.supabase_url
+
     def get_supabase_jwt_issuer(self) -> Optional[str]:
         """Return the expected JWT issuer URL."""
         if self.supabase_jwt_issuer:
             return self.supabase_jwt_issuer
-        if self.supabase_url:
-            return f"{self.supabase_url}/auth/v1"
+        base_url = self._get_supabase_project_origin()
+        if base_url:
+            return f"{base_url}/auth/v1"
         return None
 
     def get_supabase_jwks_url(self) -> Optional[str]:
         """Return the Supabase Auth JWKS endpoint URL."""
         if self.supabase_jwks_url:
             return self.supabase_jwks_url
-        if self.supabase_url:
-            return f"{self.supabase_url}/auth/v1/.well-known/jwks.json"
+        base_url = self._get_supabase_project_origin()
+        if base_url:
+            return f"{base_url}/auth/v1/.well-known/jwks.json"
         return None
 
     def has_placeholder_supabase_auth_config(self) -> bool:
