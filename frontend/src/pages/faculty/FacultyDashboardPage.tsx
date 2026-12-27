@@ -4,7 +4,6 @@ import {
   BookOpen,
   ClipboardCheck,
   GraduationCap,
-  Info,
   Lightbulb,
   Loader2,
   LogOut,
@@ -16,6 +15,8 @@ import {
 } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
+import { FacultyCohortTrendsSection } from '../../components/faculty/FacultyCohortTrendsSection'
+import { FacultyInterventionNotesSection } from '../../components/faculty/FacultyInterventionNotesSection'
 import { BrandLogo } from '../../components/ui/BrandLogo'
 import { LanguageSwitcher } from '../../components/ui/LanguageSwitcher'
 import { useAuth } from '../../hooks/useAuth'
@@ -268,31 +269,21 @@ export function FacultyDashboardPage() {
             </div>
           </section>
 
-          {/* Authorized Data Notice + Pending Sub-Features Notice */}
-          <div className="grid gap-3 lg:grid-cols-2">
-            <div
-              role="status"
-              className="flex items-start gap-2.5 rounded-xl border border-progress-100 bg-progress-50/80 px-4 py-3 text-xs leading-relaxed text-slate-700"
-            >
-              <ShieldCheck
-                className="mt-0.5 h-4 w-4 shrink-0 text-progress-700"
-                aria-hidden="true"
-              />
-              <p>
-                <strong className="font-semibold text-navy-900">
-                  {pft.liveBannerTitle}:
-                </strong>{' '}
-                {pft.liveBannerMessage}
-              </p>
-            </div>
-
-            <div className="flex items-start gap-2.5 rounded-xl border border-slate-200 bg-white px-4 py-3 text-xs leading-relaxed text-slate-600">
-              <Info
-                className="mt-0.5 h-4 w-4 shrink-0 text-violet-soft-600"
-                aria-hidden="true"
-              />
-              <p>{pft.pendingNotesNotice}</p>
-            </div>
+          {/* Authorized Data Notice */}
+          <div
+            role="status"
+            className="flex items-start gap-2.5 rounded-xl border border-progress-100 bg-progress-50/80 px-4 py-3 text-xs leading-relaxed text-slate-700"
+          >
+            <ShieldCheck
+              className="mt-0.5 h-4 w-4 shrink-0 text-progress-700"
+              aria-hidden="true"
+            />
+            <p>
+              <strong className="font-semibold text-navy-900">
+                {pft.liveBannerTitle}:
+              </strong>{' '}
+              {pft.liveBannerMessage}
+            </p>
           </div>
 
           {/* Loading */}
@@ -806,6 +797,27 @@ export function FacultyDashboardPage() {
                     </div>
                   )}
                 </section>
+              )}
+
+              {/* Phase 25: Longitudinal Cohort Analytics */}
+              {accessToken && (
+                <FacultyCohortTrendsSection
+                  key={`trends-${selectedClassId || 'all'}`}
+                  accessToken={accessToken}
+                  classId={selectedClassId}
+                />
+              )}
+
+              {/* Phase 25: Private Faculty Intervention Notes */}
+              {accessToken && (
+                <FacultyInterventionNotesSection
+                  key={`notes-${selectedClassId || 'all'}`}
+                  accessToken={accessToken}
+                  classes={data.classes}
+                  selectedClassId={selectedClassId}
+                  subjects={data.subject_summaries}
+                  students={data.students}
+                />
               )}
             </>
           )}

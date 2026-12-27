@@ -21,7 +21,7 @@ from app.core.database import (
 from app.main import app
 
 SECURE_SSL_MODES = {"require", "verify-ca", "verify-full"}
-EXPECTED_MIGRATION_REVISION = "0003_lgf_snapshot_history"
+EXPECTED_MIGRATION_REVISION = "0005_fac_note_student_link"
 EXPECTED_TABLES = {
     "users",
     "student_profiles",
@@ -247,3 +247,6 @@ def test_auth_me_requires_authentication_live() -> None:
     assert client.get("/api/v1/faculty/dashboard").status_code == 401
     assert client.get("/api/v1/faculty/subjects").status_code == 401
     assert client.post("/api/v1/faculty/classes", json={}).status_code == 401
+    assert client.get("/api/v1/faculty/intervention-notes").status_code == 401
+    assert client.post("/api/v1/faculty/intervention-notes", json={}).status_code == 401
+    assert client.get("/api/v1/faculty/cohort-trends").status_code == 401

@@ -27,6 +27,7 @@ from app.models.assessment import (
 )
 from app.models.curriculum import Concept, ConceptPrerequisite, Subject, Topic
 from app.models.lgf import LgfConceptSnapshot
+from app.models.monitoring import FacultyInterventionNote
 from app.models.user import ClassEnrollment, FacultyClass, StudentProfile, User
 
 TEST_ISSUER = "https://demo-ref.supabase.co/auth/v1"
@@ -78,6 +79,7 @@ def _make_faculty_env() -> tuple[TestClient, sessionmaker[Session], dict[str, uu
         AssessmentSession.__table__,
         AssessmentEvidenceRecord.__table__,
         LgfConceptSnapshot.__table__,
+        FacultyInterventionNote.__table__,
     ):
         tbl.create(bind=engine)
 
@@ -406,4 +408,183 @@ def test_class_creation_enrollment_by_email_duplicates_and_safe_removal() -> Non
     with sf() as db:
         assert db.get(User, ids["stu_a"]) is not None
         assert len(list(db.query(AssessmentSession).filter(AssessmentSession.student_id == ids["stu_a"]).all())) == 1
+
+
+def test_intervention_notes_crud_ownership_enrollment_and_privacy() -> None:
+    client, _sf, ids = _make_faculty_env()
+    headers_a = {"Authorization": f"Bearer {_mint_token(ids['fac_a'], 'fa@college.edu')}"}
+    headers_b = {"Authorization": f"Bearer {_mint_token(ids['fac_b'], 'fb@college.edu')}"}
+    headers_stu = {"Authorization": f"Bearer {_mint_token(ids['stu_a'], 'sa@college.edu')}"}
+
+    # Unauthenticated -> 401; Students -> 403
+    assert client.get("/api/v1/faculty/intervention-notes").status_code == 401
+    assert client.post("/api/v1/faculty/intervention-notes", json={}).status_code == 401
+    assert client.get("/api/v1/faculty/intervention-notes", headers=headers_stu).status_code == 403
+
+    # Spoofed faculty_user_id rejected -> 422
+    assert (
+        client.post(
+            "/api/v1/faculty/intervention-notes",
+            headers=headers_a,
+            json={
+                "class_id": str(ids["cls_a"]),
+                "subject_id": "statistics",
+                "action_type": "review_concept",
+                "note": "Attempt spoof",
+                "faculty_user_id": str(ids["fac_b"]),
+            },
+        ).status_code
+        == 422
+    )
+
+    # Non-enrolled student -> 404
+    assert (
+        client.post(
+            "/api/v1/faculty/intervention-notes",
+            headers=headers_a,
+            json={
+                "class_id": str(ids["cls_a"]),
+                "subject_id": "statistics",
+                "student_id": str(ids["stu_b"]),
+                "action_type": "recommend_practice",
+                "note": "Should fail",
+            },
+        ).status_code
+        == 404
+    )
+
+    # Cross-faculty create -> 404
+    assert (
+        client.post(
+            "/api/v1/faculty/intervention-notes",
+            headers=headers_b,
+            json={
+                "class_id": str(ids["cls_a"]),
+                "subject_id": "statistics",
+                "action_type": "review_concept",
+                "note": "Unauthorized class",
+            },
+        ).status_code
+        == 404
+    )
+
+    # Create note for enrolled student -> 201
+    created = client.post(
+        "/api/v1/faculty/intervention-notes",
+        headers=headers_a,
+        json={
+            "class_id": str(ids["cls_a"]),
+            "subject_id": "statistics",
+            "concept_id": "stat_var",
+            "student_id": str(ids["stu_a"]),
+            "action_type": "plan_revision",
+            "note": "Schedule Variance prerequisite recap session.",
+        },
+    )
+    assert created.status_code == 201
+    note = created.json()
+    note_id = note["id"]
+    assert note["student_name"] == "Student Alpha"
+    assert note["completed"] is False
+
+    # List notes scoped to Faculty A (Faculty B sees empty / 404 on cls_a)
+    listed_a = client.get(f"/api/v1/faculty/intervention-notes?class_id={ids['cls_a']}", headers=headers_a)
+    assert listed_a.status_code == 200
+    assert len(listed_a.json()) == 1
+    assert client.get(f"/api/v1/faculty/intervention-notes?class_id={ids['cls_a']}", headers=headers_b).status_code == 404
+    assert client.get("/api/v1/faculty/intervention-notes", headers=headers_b).json() == []
+
+    # Cross-faculty update -> 404
+    assert (
+        client.patch(
+            f"/api/v1/faculty/intervention-notes/{note_id}",
+            headers=headers_b,
+            json={"completed": True},
+        ).status_code
+        == 404
+    )
+
+    # Authorized update -> 200
+    updated = client.patch(
+        f"/api/v1/faculty/intervention-notes/{note_id}",
+        headers=headers_a,
+        json={"completed": True, "action_type": "intervention_completed", "note": "Completed prerequisite recap."},
+    )
+    assert updated.status_code == 200
+    assert updated.json()["completed"] is True
+    assert updated.json()["action_type"] == "intervention_completed"
+    assert updated.json()["note"] == "Completed prerequisite recap."
+
+
+def test_longitudinal_cohort_trends_real_dates_and_insufficient_data() -> None:
+    client, sf, ids = _make_faculty_env()
+    headers_a = {"Authorization": f"Bearer {_mint_token(ids['fac_a'], 'fa@college.edu')}"}
+    headers_b = {"Authorization": f"Bearer {_mint_token(ids['fac_b'], 'fb@college.edu')}"}
+    headers_stu = {"Authorization": f"Bearer {_mint_token(ids['stu_a'], 'sa@college.edu')}"}
+
+    # Unauthenticated -> 401; Student -> 403; Cross-faculty -> 404
+    assert client.get("/api/v1/faculty/cohort-trends").status_code == 401
+    assert client.get("/api/v1/faculty/cohort-trends", headers=headers_stu).status_code == 403
+    assert client.get(f"/api/v1/faculty/cohort-trends?class_id={ids['cls_b']}", headers=headers_a).status_code == 404
+
+    # Faculty B (no submitted assessments) -> empty, insufficient data
+    tb = client.get(f"/api/v1/faculty/cohort-trends?class_id={ids['cls_b']}", headers=headers_b).json()
+    assert tb["has_sufficient_data"] is False
+    assert tb["daily_trends"] == []
+    assert tb["overall_accuracy_percent"] is None
+
+    # Faculty A initially has only 1 submission date -> insufficient data (honest!)
+    t1 = client.get(f"/api/v1/faculty/cohort-trends?class_id={ids['cls_a']}", headers=headers_a).json()
+    assert t1["has_sufficient_data"] is False
+    assert t1["distinct_dates_count"] == 1
+    assert t1["concept_changes"] == []
+
+    # Add a second submitted session on a later date -> now sufficient trend + concept delta!
+    later_ts = datetime.now(timezone.utc)
+    sess_2 = uuid.uuid4()
+    with sf() as db:
+        db.add(
+            AssessmentSession(
+                id=sess_2,
+                student_id=ids["stu_a"],
+                subject_id="statistics",
+                status="submitted",
+                selected_topic_ids=["t-2"],
+                question_ids=["q-var"],
+                total_questions=2,
+                correct_count=2,
+                incorrect_count=0,
+                unanswered_count=0,
+                score_percent=100.0,
+                completed_at=later_ts,
+                submitted_at=later_ts,
+            )
+        )
+        for _ in range(2):
+            db.add(
+                AssessmentEvidenceRecord(
+                    session_id=sess_2,
+                    student_id=ids["stu_a"],
+                    subject_id="statistics",
+                    topic_id="t-2",
+                    concept_id="stat_var",
+                    question_id="q-var",
+                    selected_option_id="a",
+                    correct_option_id="a",
+                    is_correct=True,
+                    difficulty="foundational",
+                    answered_at=later_ts,
+                )
+            )
+        db.commit()
+
+    t2 = client.get(f"/api/v1/faculty/cohort-trends?class_id={ids['cls_a']}", headers=headers_a).json()
+    assert t2["has_sufficient_data"] is True
+    assert t2["distinct_dates_count"] == 2
+    assert t2["overall_accuracy_percent"] == 50.0
+    assert t2["daily_trends"][0]["accuracy_percent"] == 0.0
+    assert t2["daily_trends"][1]["accuracy_percent"] == 100.0
+    assert len(t2["concept_changes"]) == 1
+    assert t2["concept_changes"][0]["concept_id"] == "stat_var"
+    assert t2["concept_changes"][0]["change_percent"] == 100.0
 

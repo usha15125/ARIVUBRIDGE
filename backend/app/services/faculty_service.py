@@ -20,15 +20,21 @@ from sqlalchemy.orm import Session, selectinload
 from app.models.assessment import AssessmentEvidenceRecord, AssessmentSession
 from app.models.curriculum import Concept, ConceptPrerequisite, Subject
 from app.models.mixins import utc_now
+from app.models.monitoring import FacultyInterventionNote
 from app.models.user import ClassEnrollment, FacultyClass, User
 from app.schemas.faculty import (
+    CohortConceptDeltaResponse,
+    CohortTrendPointResponse,
     CreateFacultyClassRequest,
+    CreateInterventionNoteRequest,
     EnrollStudentRequest,
     FacultyClassDetailResponse,
     FacultyClassSummaryResponse,
+    FacultyCohortTrendsResponse,
     FacultyConceptEvidenceResponse,
     FacultyDashboardResponse,
     FacultyEnrolledStudentItemResponse,
+    FacultyInterventionNoteResponse,
     FacultyOverviewResponse,
     FacultyStudentAssessmentItemResponse,
     FacultyStudentConceptItemResponse,
@@ -37,6 +43,7 @@ from app.schemas.faculty import (
     FacultySubjectOptionResponse,
     FacultySubjectSummaryResponse,
     FacultySupportInsightResponse,
+    UpdateInterventionNoteRequest,
 )
 from app.services.lgf_service import LgfServiceError, get_student_lgf_profile
 
@@ -875,3 +882,405 @@ def get_enrolled_student_detail(
     except SQLAlchemyError as exc:
         logger.error("Failed to load enrolled student detail (%s)", type(exc).__name__)
         raise FacultyServiceError(503, "Unable to load student details right now.") from exc
+
+
+def _note_to_response(
+    note: FacultyInterventionNote,
+    class_map: dict[uuid.UUID, FacultyClass],
+    subject_map: dict[str, Subject],
+    concept_map: dict[str, Concept],
+    student_map: dict[uuid.UUID, User],
+) -> FacultyInterventionNoteResponse:
+    cls = class_map.get(note.class_id)
+    subj = subject_map.get(note.subject_id)
+    conc = concept_map.get(note.concept_id) if note.concept_id else None
+    stu = student_map.get(note.student_id) if note.student_id else None
+    return FacultyInterventionNoteResponse(
+        id=note.id,
+        faculty_user_id=note.faculty_user_id,
+        class_id=note.class_id,
+        class_code=cls.code if cls else "",
+        class_name=_safe_title(cls.name_i18n if cls else None, cls.code if cls else ""),
+        subject_id=note.subject_id,
+        subject_title=_safe_title(subj.title_i18n if subj else None, note.subject_id),
+        concept_id=note.concept_id,
+        concept_label=(
+            _safe_title(conc.label_i18n if conc else None, note.concept_id)
+            if note.concept_id
+            else None
+        ),
+        student_id=note.student_id,
+        student_name=stu.full_name if stu else None,
+        action_type=note.action_type,  # type: ignore[arg-type]
+        note=note.note,
+        completed=note.completed,
+        created_at=note.created_at,
+        updated_at=note.updated_at,
+    )
+
+
+def list_intervention_notes(
+    db: Session,
+    faculty: User,
+    *,
+    class_id: Optional[uuid.UUID] = None,
+    student_id: Optional[uuid.UUID] = None,
+) -> list[FacultyInterventionNoteResponse]:
+    """List private intervention notes owned strictly by ``faculty.id``."""
+    try:
+        assigned = _load_assigned_classes(db, faculty)
+        if not assigned:
+            return []
+        class_map = {c.id: c for c in assigned}
+
+        if class_id is not None and class_id not in class_map:
+            raise FacultyServiceError(404, "Assigned class not found.", "CLASS_NOT_FOUND")
+
+        target_class_ids = [class_id] if class_id is not None else list(class_map.keys())
+        stmt = (
+            select(FacultyInterventionNote)
+            .where(
+                FacultyInterventionNote.faculty_user_id == faculty.id,
+                FacultyInterventionNote.class_id.in_(target_class_ids),
+            )
+            .order_by(FacultyInterventionNote.created_at.desc())
+        )
+        if student_id is not None:
+            stmt = stmt.where(FacultyInterventionNote.student_id == student_id)
+
+        notes = list(db.execute(stmt).scalars().all())
+        if not notes:
+            return []
+
+        subjects = {s.id: s for s in db.execute(select(Subject)).scalars().all()}
+        concepts = {c.id: c for c in db.execute(select(Concept)).scalars().all()}
+        student_ids = {n.student_id for n in notes if n.student_id is not None}
+        students = (
+            {u.id: u for u in db.execute(select(User).where(User.id.in_(student_ids))).scalars().all()}
+            if student_ids
+            else {}
+        )
+        return [_note_to_response(n, class_map, subjects, concepts, students) for n in notes]
+    except FacultyServiceError:
+        raise
+    except SQLAlchemyError as exc:
+        logger.error("Failed to list intervention notes (%s)", type(exc).__name__)
+        raise FacultyServiceError(503, "Unable to load intervention notes right now.") from exc
+
+
+def create_intervention_note(
+    db: Session,
+    faculty: User,
+    payload: CreateInterventionNoteRequest,
+) -> FacultyInterventionNoteResponse:
+    """Create a private intervention note strictly for an owned class (and enrolled student if set)."""
+    try:
+        cls = db.execute(
+            select(FacultyClass).where(
+                FacultyClass.id == payload.class_id,
+                FacultyClass.faculty_user_id == faculty.id,
+            )
+        ).scalar_one_or_none()
+        if cls is None:
+            raise FacultyServiceError(404, "Assigned class not found.", "CLASS_NOT_FOUND")
+
+        subj = db.get(Subject, payload.subject_id)
+        if subj is None:
+            raise FacultyServiceError(404, "Selected subject was not found.", "SUBJECT_NOT_FOUND")
+
+        conc: Concept | None = None
+        if payload.concept_id:
+            conc = db.get(Concept, payload.concept_id)
+            if conc is None:
+                raise FacultyServiceError(404, "Selected concept was not found.", "CONCEPT_NOT_FOUND")
+            if conc.subject_id != subj.id:
+                raise FacultyServiceError(
+                    422,
+                    "Selected concept does not belong to the chosen subject.",
+                    "INVALID_CONCEPT_SUBJECT",
+                )
+
+        stu: User | None = None
+        if payload.student_id is not None:
+            enrollment = db.execute(
+                select(ClassEnrollment).where(
+                    ClassEnrollment.class_id == cls.id,
+                    ClassEnrollment.student_id == payload.student_id,
+                )
+            ).scalar_one_or_none()
+            if enrollment is None:
+                raise FacultyServiceError(
+                    404,
+                    "Selected student is not enrolled in this class.",
+                    "STUDENT_NOT_ENROLLED",
+                )
+            stu = db.get(User, payload.student_id)
+
+        note = FacultyInterventionNote(
+            faculty_user_id=faculty.id,
+            class_id=cls.id,
+            subject_id=subj.id,
+            concept_id=conc.id if conc else None,
+            student_id=stu.id if stu else None,
+            action_type=payload.action_type,
+            note=payload.note,
+            completed=payload.completed,
+        )
+        db.add(note)
+        db.commit()
+        db.refresh(note)
+        return _note_to_response(
+            note,
+            {cls.id: cls},
+            {subj.id: subj},
+            {conc.id: conc} if conc else {},
+            {stu.id: stu} if stu else {},
+        )
+    except FacultyServiceError:
+        db.rollback()
+        raise
+    except SQLAlchemyError as exc:
+        db.rollback()
+        logger.error("Failed to create intervention note (%s)", type(exc).__name__)
+        raise FacultyServiceError(503, "Unable to save intervention note right now.") from exc
+
+
+def update_intervention_note(
+    db: Session,
+    faculty: User,
+    note_id: uuid.UUID,
+    payload: UpdateInterventionNoteRequest,
+) -> FacultyInterventionNoteResponse:
+    """Update an intervention note owned strictly by ``faculty.id``."""
+    try:
+        note = db.execute(
+            select(FacultyInterventionNote).where(
+                FacultyInterventionNote.id == note_id,
+                FacultyInterventionNote.faculty_user_id == faculty.id,
+            )
+        ).scalar_one_or_none()
+        if note is None:
+            raise FacultyServiceError(404, "Intervention note not found.", "NOTE_NOT_FOUND")
+
+        cls = db.execute(
+            select(FacultyClass).where(
+                FacultyClass.id == note.class_id,
+                FacultyClass.faculty_user_id == faculty.id,
+            )
+        ).scalar_one_or_none()
+        if cls is None:
+            raise FacultyServiceError(404, "Intervention note not found.", "NOTE_NOT_FOUND")
+
+        if payload.action_type is not None:
+            note.action_type = payload.action_type
+        if payload.note is not None:
+            note.note = payload.note
+        if payload.completed is not None:
+            note.completed = payload.completed
+
+        note.updated_at = utc_now()
+        db.commit()
+        db.refresh(note)
+
+        subj = db.get(Subject, note.subject_id)
+        conc = db.get(Concept, note.concept_id) if note.concept_id else None
+        stu = db.get(User, note.student_id) if note.student_id else None
+        return _note_to_response(
+            note,
+            {cls.id: cls},
+            {subj.id: subj} if subj else {},
+            {conc.id: conc} if conc else {},
+            {stu.id: stu} if stu else {},
+        )
+    except FacultyServiceError:
+        db.rollback()
+        raise
+    except SQLAlchemyError as exc:
+        db.rollback()
+        logger.error("Failed to update intervention note (%s)", type(exc).__name__)
+        raise FacultyServiceError(503, "Unable to update intervention note right now.") from exc
+
+
+def get_faculty_cohort_trends(
+    db: Session,
+    faculty: User,
+    *,
+    class_id: Optional[uuid.UUID] = None,
+) -> FacultyCohortTrendsResponse:
+    """Compute longitudinal class trends strictly from real submitted assessment timestamps."""
+    try:
+        assigned = _load_assigned_classes(db, faculty)
+        if not assigned:
+            return FacultyCohortTrendsResponse(
+                class_id=None,
+                has_sufficient_data=False,
+                distinct_dates_count=0,
+                total_submitted_assessments=0,
+                total_attempts=0,
+                overall_accuracy_percent=None,
+                daily_trends=[],
+                concept_changes=[],
+            )
+
+        if class_id is not None:
+            selected = next((c for c in assigned if c.id == class_id), None)
+            if selected is None:
+                raise FacultyServiceError(404, "Assigned class not found.", "CLASS_NOT_FOUND")
+            target_ids = [selected.id]
+        else:
+            target_ids = [c.id for c in assigned]
+
+        enrolled_ids = sorted(
+            set(
+                db.execute(
+                    select(ClassEnrollment.student_id).where(
+                        ClassEnrollment.class_id.in_(target_ids)
+                    )
+                )
+                .scalars()
+                .all()
+            ),
+            key=str,
+        )
+        if not enrolled_ids:
+            return FacultyCohortTrendsResponse(
+                class_id=class_id,
+                has_sufficient_data=False,
+                distinct_dates_count=0,
+                total_submitted_assessments=0,
+                total_attempts=0,
+                overall_accuracy_percent=None,
+                daily_trends=[],
+                concept_changes=[],
+            )
+
+        sessions = list(
+            db.execute(
+                select(AssessmentSession).where(
+                    AssessmentSession.student_id.in_(enrolled_ids),
+                    AssessmentSession.status == "submitted",
+                )
+            )
+            .scalars()
+            .all()
+        )
+        evidence = list(
+            db.execute(
+                select(AssessmentEvidenceRecord)
+                .join(
+                    AssessmentSession,
+                    AssessmentEvidenceRecord.session_id == AssessmentSession.id,
+                )
+                .where(
+                    AssessmentEvidenceRecord.student_id.in_(enrolled_ids),
+                    AssessmentSession.status == "submitted",
+                )
+            )
+            .scalars()
+            .all()
+        )
+
+        if not sessions or not evidence:
+            return FacultyCohortTrendsResponse(
+                class_id=class_id,
+                has_sufficient_data=False,
+                distinct_dates_count=0,
+                total_submitted_assessments=len(sessions),
+                total_attempts=len(evidence),
+                overall_accuracy_percent=None,
+                daily_trends=[],
+                concept_changes=[],
+            )
+
+        session_date_map: dict[uuid.UUID, str] = {}
+        daily_sessions: dict[str, set[uuid.UUID]] = {}
+        daily_students: dict[str, set[uuid.UUID]] = {}
+        daily_attempts: dict[str, list[int]] = {}  # [correct, total]
+
+        for sess in sessions:
+            ts = sess.submitted_at or sess.completed_at or sess.created_at
+            day = ts.date().isoformat()
+            session_date_map[sess.id] = day
+            daily_sessions.setdefault(day, set()).add(sess.id)
+            daily_students.setdefault(day, set()).add(sess.student_id)
+
+        # Track per-concept daily counts for honest earliest vs latest deltas.
+        concept_daily: dict[str, dict[str, list[int]]] = {}
+        concept_students: dict[str, set[uuid.UUID]] = {}
+        for ev in evidence:
+            day = session_date_map.get(ev.session_id) or ev.answered_at.date().isoformat()
+            bucket = daily_attempts.setdefault(day, [0, 0])
+            bucket[1] += 1
+            if ev.is_correct:
+                bucket[0] += 1
+            daily_students.setdefault(day, set()).add(ev.student_id)
+
+            c_day = concept_daily.setdefault(ev.concept_id, {}).setdefault(day, [0, 0])
+            c_day[1] += 1
+            if ev.is_correct:
+                c_day[0] += 1
+            concept_students.setdefault(ev.concept_id, set()).add(ev.student_id)
+
+        sorted_days = sorted(daily_attempts.keys())
+        daily_trends: list[CohortTrendPointResponse] = []
+        for day in sorted_days:
+            cor, tot = daily_attempts[day]
+            daily_trends.append(
+                CohortTrendPointResponse(
+                    date_key=day,
+                    submitted_assessments_count=len(daily_sessions.get(day, set())),
+                    total_attempts=tot,
+                    correct_count=cor,
+                    accuracy_percent=round((cor / tot) * 100.0, 1) if tot > 0 else 0.0,
+                    unique_students_count=len(daily_students.get(day, set())),
+                )
+            )
+
+        # Compute concept evidence deltas strictly for concepts assessed on >= 2 distinct dates.
+        concepts_map = {c.id: c for c in db.execute(select(Concept)).scalars().all()}
+        concept_changes: list[CohortConceptDeltaResponse] = []
+        for cid, day_map in sorted(concept_daily.items()):
+            if len(day_map) < 2:
+                continue
+            c_days = sorted(day_map.keys())
+            first_day, last_day = c_days[0], c_days[-1]
+            fc, ft = day_map[first_day]
+            lc, lt = day_map[last_day]
+            first_acc = round((fc / ft) * 100.0, 1) if ft > 0 else 0.0
+            last_acc = round((lc / lt) * 100.0, 1) if lt > 0 else 0.0
+            tot_all = sum(v[1] for v in day_map.values())
+            conc = concepts_map.get(cid)
+            concept_changes.append(
+                CohortConceptDeltaResponse(
+                    concept_id=cid,
+                    subject_id=conc.subject_id if conc else "",
+                    concept_label=_safe_title(conc.label_i18n if conc else None, cid),
+                    earlier_date=first_day,
+                    latest_date=last_day,
+                    earlier_accuracy_percent=first_acc,
+                    latest_accuracy_percent=last_acc,
+                    change_percent=round(last_acc - first_acc, 1),
+                    total_attempts=tot_all,
+                    students_count=len(concept_students.get(cid, set())),
+                )
+            )
+
+        total_att = len(evidence)
+        total_cor = sum(1 for e in evidence if e.is_correct)
+        overall_acc = round((total_cor / total_att) * 100.0, 1) if total_att > 0 else None
+
+        return FacultyCohortTrendsResponse(
+            class_id=class_id,
+            has_sufficient_data=len(daily_trends) >= 2,
+            distinct_dates_count=len(daily_trends),
+            total_submitted_assessments=len(sessions),
+            total_attempts=total_att,
+            overall_accuracy_percent=overall_acc,
+            daily_trends=daily_trends,
+            concept_changes=concept_changes,
+        )
+    except FacultyServiceError:
+        raise
+    except SQLAlchemyError as exc:
+        logger.error("Failed to compute cohort trends (%s)", type(exc).__name__)
+        raise FacultyServiceError(503, "Unable to load cohort trends right now.") from exc

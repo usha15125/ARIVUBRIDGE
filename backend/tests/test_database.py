@@ -169,7 +169,7 @@ def test_alembic_migration_script_registers_single_head() -> None:
     alembic_cfg.set_main_option("script_location", str(BACKEND_DIR / "alembic"))
     script = ScriptDirectory.from_config(alembic_cfg)
     heads = script.get_heads()
-    assert heads == ["0004_faculty_class_metadata"]
+    assert heads == ["0005_fac_note_student_link"]
 
 
 def test_all_identifiers_respect_postgresql_63_char_limit() -> None:

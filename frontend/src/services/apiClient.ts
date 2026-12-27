@@ -20,10 +20,13 @@ import type {
   ApiKnowledgeGraphResponse,
 } from '../types/knowledgeGraphApi'
 import type {
+  ApiFacultyActionType,
   ApiFacultyClassDetailResponse,
   ApiFacultyClassSummary,
+  ApiFacultyCohortTrendsResponse,
   ApiFacultyDashboardResponse,
   ApiFacultyEnrolledStudent,
+  ApiFacultyInterventionNote,
   ApiFacultyStudentDetailResponse,
   ApiFacultySubjectOption,
 } from '../types/facultyApi'
@@ -698,4 +701,82 @@ export async function removeStudentFromClass(
   if (!response.ok) {
     throw new ApiError(response.status, `HTTP_${response.status}`, 'Request failed.')
   }
+}
+
+export async function fetchFacultyInterventionNotes(
+  accessToken: string,
+  params?: { classId?: string | null; studentId?: string | null },
+  signal?: AbortSignal,
+): Promise<ApiFacultyInterventionNote[]> {
+  const qs = new URLSearchParams()
+  if (params?.classId) qs.set('class_id', params.classId)
+  if (params?.studentId) qs.set('student_id', params.studentId)
+  const suffix = qs.toString() ? `?${qs.toString()}` : ''
+  return apiRequest<ApiFacultyInterventionNote[]>(
+    `/api/v1/faculty/intervention-notes${suffix}`,
+    {
+      method: 'GET',
+      accessToken,
+      signal,
+    },
+  )
+}
+
+export async function createFacultyInterventionNote(
+  accessToken: string,
+  payload: {
+    class_id: string
+    subject_id: string
+    concept_id?: string | null
+    student_id?: string | null
+    action_type: ApiFacultyActionType
+    note: string
+    completed?: boolean
+  },
+): Promise<ApiFacultyInterventionNote> {
+  return apiRequest<ApiFacultyInterventionNote>(
+    '/api/v1/faculty/intervention-notes',
+    {
+      method: 'POST',
+      accessToken,
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    },
+  )
+}
+
+export async function updateFacultyInterventionNote(
+  accessToken: string,
+  noteId: string,
+  payload: {
+    action_type?: ApiFacultyActionType
+    note?: string
+    completed?: boolean
+  },
+): Promise<ApiFacultyInterventionNote> {
+  return apiRequest<ApiFacultyInterventionNote>(
+    `/api/v1/faculty/intervention-notes/${encodeURIComponent(noteId)}`,
+    {
+      method: 'PATCH',
+      accessToken,
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    },
+  )
+}
+
+export async function fetchFacultyCohortTrends(
+  accessToken: string,
+  classId?: string | null,
+  signal?: AbortSignal,
+): Promise<ApiFacultyCohortTrendsResponse> {
+  const qs = classId ? `?class_id=${encodeURIComponent(classId)}` : ''
+  return apiRequest<ApiFacultyCohortTrendsResponse>(
+    `/api/v1/faculty/cohort-trends${qs}`,
+    {
+      method: 'GET',
+      accessToken,
+      signal,
+    },
+  )
 }

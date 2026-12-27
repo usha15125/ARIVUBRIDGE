@@ -12,24 +12,32 @@ from app.core.database import DatabaseNotConfiguredError, get_db
 from app.models.user import User
 from app.schemas.faculty import (
     CreateFacultyClassRequest,
+    CreateInterventionNoteRequest,
     EnrollStudentRequest,
     FacultyClassDetailResponse,
     FacultyClassSummaryResponse,
+    FacultyCohortTrendsResponse,
     FacultyDashboardResponse,
     FacultyEnrolledStudentItemResponse,
+    FacultyInterventionNoteResponse,
     FacultyStudentDetailResponse,
     FacultySubjectOptionResponse,
+    UpdateInterventionNoteRequest,
 )
 from app.services.faculty_service import (
     FacultyServiceError,
     create_faculty_class,
+    create_intervention_note,
     enroll_student_by_email,
     get_enrolled_student_detail,
     get_faculty_class_detail,
+    get_faculty_cohort_trends,
     get_faculty_dashboard,
     list_faculty_classes,
     list_faculty_subjects,
+    list_intervention_notes,
     remove_student_enrollment,
+    update_intervention_note,
 )
 
 router = APIRouter(prefix="/faculty")
@@ -174,5 +182,72 @@ def read_enrolled_student_summary(
 ) -> FacultyStudentDetailResponse:
     try:
         return get_enrolled_student_detail(db, faculty, class_id, student_id)
+    except FacultyServiceError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
+
+
+@router.get(
+    "/intervention-notes",
+    response_model=list[FacultyInterventionNoteResponse],
+    summary="List private intervention notes owned by the authenticated faculty member",
+)
+def read_my_intervention_notes(
+    class_id: Optional[uuid.UUID] = Query(default=None),
+    student_id: Optional[uuid.UUID] = Query(default=None),
+    faculty: User = Depends(require_faculty),
+    db: Session = Depends(_get_faculty_db),
+) -> list[FacultyInterventionNoteResponse]:
+    try:
+        return list_intervention_notes(db, faculty, class_id=class_id, student_id=student_id)
+    except FacultyServiceError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
+
+
+@router.post(
+    "/intervention-notes",
+    response_model=FacultyInterventionNoteResponse,
+    status_code=status.HTTP_201_CREATED,
+    summary="Create a private intervention note for an owned class or enrolled student",
+)
+def post_my_intervention_note(
+    payload: CreateInterventionNoteRequest,
+    faculty: User = Depends(require_faculty),
+    db: Session = Depends(_get_faculty_db),
+) -> FacultyInterventionNoteResponse:
+    try:
+        return create_intervention_note(db, faculty, payload)
+    except FacultyServiceError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
+
+
+@router.patch(
+    "/intervention-notes/{note_id}",
+    response_model=FacultyInterventionNoteResponse,
+    summary="Update an owned intervention note or toggle follow-up completion",
+)
+def patch_my_intervention_note(
+    note_id: uuid.UUID,
+    payload: UpdateInterventionNoteRequest,
+    faculty: User = Depends(require_faculty),
+    db: Session = Depends(_get_faculty_db),
+) -> FacultyInterventionNoteResponse:
+    try:
+        return update_intervention_note(db, faculty, note_id, payload)
+    except FacultyServiceError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
+
+
+@router.get(
+    "/cohort-trends",
+    response_model=FacultyCohortTrendsResponse,
+    summary="Longitudinal class progress trends strictly from submitted assessments",
+)
+def read_my_cohort_trends(
+    class_id: Optional[uuid.UUID] = Query(default=None),
+    faculty: User = Depends(require_faculty),
+    db: Session = Depends(_get_faculty_db),
+) -> FacultyCohortTrendsResponse:
+    try:
+        return get_faculty_cohort_trends(db, faculty, class_id=class_id)
     except FacultyServiceError as exc:
         raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc

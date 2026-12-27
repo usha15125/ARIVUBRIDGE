@@ -158,3 +158,61 @@ export interface ApiFacultyStudentDetailResponse {
   concepts: ApiFacultyStudentConceptItem[]
   recent_assessments: ApiFacultyStudentAssessmentItem[]
 }
+
+export type ApiFacultyActionType =
+  | 'review_concept'
+  | 'recommend_practice'
+  | 'plan_revision'
+  | 'intervention_completed'
+
+export interface ApiFacultyInterventionNote {
+  id: string
+  faculty_user_id: string
+  class_id: string
+  class_code: string
+  class_name: LocalizedText
+  subject_id: string
+  subject_title: LocalizedText
+  concept_id: string | null
+  concept_label: LocalizedText | null
+  student_id: string | null
+  student_name: string | null
+  action_type: ApiFacultyActionType
+  note: string
+  completed: boolean
+  created_at: string
+  updated_at: string
+}
+
+export interface ApiCohortTrendPoint {
+  date_key: string
+  submitted_assessments_count: number
+  total_attempts: number
+  correct_count: number
+  accuracy_percent: number
+  unique_students_count: number
+}
+
+export interface ApiCohortConceptDelta {
+  concept_id: string
+  subject_id: string
+  concept_label: LocalizedText
+  earlier_date: string
+  latest_date: string
+  earlier_accuracy_percent: number
+  latest_accuracy_percent: number
+  change_percent: number
+  total_attempts: number
+  students_count: number
+}
+
+export interface ApiFacultyCohortTrendsResponse {
+  class_id: string | null
+  has_sufficient_data: boolean
+  distinct_dates_count: number
+  total_submitted_assessments: number
+  total_attempts: number
+  overall_accuracy_percent: number | null
+  daily_trends: ApiCohortTrendPoint[]
+  concept_changes: ApiCohortConceptDelta[]
+}

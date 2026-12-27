@@ -233,3 +233,116 @@ class FacultyStudentDetailResponse(BaseModel):
     subjects: list[FacultySubjectSummaryResponse] = Field(default_factory=list)
     concepts: list[FacultyStudentConceptItemResponse] = Field(default_factory=list)
     recent_assessments: list[FacultyStudentAssessmentItemResponse] = Field(default_factory=list)
+
+
+FacultyActionType = Literal[
+    "review_concept",
+    "recommend_practice",
+    "plan_revision",
+    "intervention_completed",
+]
+
+
+class CreateInterventionNoteRequest(BaseModel):
+    """Create a private faculty intervention note (``extra="forbid"`` blocks spoofed faculty_user_id)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    class_id: uuid.UUID
+    subject_id: str = Field(min_length=1, max_length=64)
+    concept_id: Optional[str] = Field(default=None, max_length=120)
+    student_id: Optional[uuid.UUID] = None
+    action_type: FacultyActionType
+    note: str = Field(min_length=2, max_length=2000)
+    completed: bool = False
+
+    @field_validator("subject_id", "note", mode="before")
+    @classmethod
+    def strip_req(cls, value: object) -> object:
+        return value.strip() if isinstance(value, str) else value
+
+    @field_validator("concept_id", mode="before")
+    @classmethod
+    def strip_opt(cls, value: object) -> object:
+        if isinstance(value, str):
+            trimmed = value.strip()
+            return trimmed or None
+        return value
+
+
+class UpdateInterventionNoteRequest(BaseModel):
+    """Update an owned intervention note's type, text, or follow-up completion status."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    action_type: Optional[FacultyActionType] = None
+    note: Optional[str] = Field(default=None, min_length=2, max_length=2000)
+    completed: Optional[bool] = None
+
+    @field_validator("note", mode="before")
+    @classmethod
+    def strip_note(cls, value: object) -> object:
+        if isinstance(value, str):
+            trimmed = value.strip()
+            return trimmed or None
+        return value
+
+
+class FacultyInterventionNoteResponse(BaseModel):
+    """Private intervention note visible strictly to its owning faculty member."""
+
+    id: uuid.UUID
+    faculty_user_id: uuid.UUID
+    class_id: uuid.UUID
+    class_code: str
+    class_name: dict[str, str]
+    subject_id: str
+    subject_title: dict[str, str]
+    concept_id: Optional[str] = None
+    concept_label: Optional[dict[str, str]] = None
+    student_id: Optional[uuid.UUID] = None
+    student_name: Optional[str] = None
+    action_type: FacultyActionType
+    note: str
+    completed: bool
+    created_at: datetime
+    updated_at: datetime
+
+
+class CohortTrendPointResponse(BaseModel):
+    """Aggregate class metrics for a single real assessment submission date."""
+
+    date_key: str
+    submitted_assessments_count: int
+    total_attempts: int
+    correct_count: int
+    accuracy_percent: float
+    unique_students_count: int
+
+
+class CohortConceptDeltaResponse(BaseModel):
+    """Observed accuracy change strictly for concepts with ≥ 2 distinct submission dates."""
+
+    concept_id: str
+    subject_id: str
+    concept_label: dict[str, str]
+    earlier_date: str
+    latest_date: str
+    earlier_accuracy_percent: float
+    latest_accuracy_percent: float
+    change_percent: float
+    total_attempts: int
+    students_count: int
+
+
+class FacultyCohortTrendsResponse(BaseModel):
+    """Longitudinal cohort analytics backed strictly by real submitted assessment timestamps."""
+
+    class_id: Optional[uuid.UUID] = None
+    has_sufficient_data: bool
+    distinct_dates_count: int
+    total_submitted_assessments: int
+    total_attempts: int
+    overall_accuracy_percent: Optional[float] = None
+    daily_trends: list[CohortTrendPointResponse] = Field(default_factory=list)
+    concept_changes: list[CohortConceptDeltaResponse] = Field(default_factory=list)

@@ -10,7 +10,9 @@ import { FacultyDashboardPage } from '../pages/faculty/FacultyDashboardPage'
 import { ApiError } from '../services/apiClient'
 import type { AuthenticatedUser } from '../types/auth'
 import type {
+  ApiFacultyCohortTrendsResponse,
   ApiFacultyDashboardResponse,
+  ApiFacultyInterventionNote,
   ApiFacultyStudentDetailResponse,
 } from '../types/facultyApi'
 
@@ -18,6 +20,10 @@ const mockGetCurrentSession = vi.fn()
 const mockFetchCurrentUser = vi.fn()
 const mockFetchFacultyDashboard = vi.fn()
 const mockFetchFacultyStudentDetail = vi.fn()
+const mockFetchFacultyCohortTrends = vi.fn()
+const mockFetchFacultyInterventionNotes = vi.fn()
+const mockCreateFacultyInterventionNote = vi.fn()
+const mockUpdateFacultyInterventionNote = vi.fn()
 
 vi.mock('../config/env', () => ({
   isSupabaseConfigured: () => true,
@@ -47,6 +53,14 @@ vi.mock('../services/apiClient', async (importOriginal) => {
       mockFetchFacultyDashboard(...args),
     fetchFacultyStudentDetail: (...args: unknown[]) =>
       mockFetchFacultyStudentDetail(...args),
+    fetchFacultyCohortTrends: (...args: unknown[]) =>
+      mockFetchFacultyCohortTrends(...args),
+    fetchFacultyInterventionNotes: (...args: unknown[]) =>
+      mockFetchFacultyInterventionNotes(...args),
+    createFacultyInterventionNote: (...args: unknown[]) =>
+      mockCreateFacultyInterventionNote(...args),
+    updateFacultyInterventionNote: (...args: unknown[]) =>
+      mockUpdateFacultyInterventionNote(...args),
   }
 })
 
@@ -235,6 +249,86 @@ const EMPTY_DASH: ApiFacultyDashboardResponse = {
   students: [],
 }
 
+const COHORT_TRENDS_SUFFICIENT: ApiFacultyCohortTrendsResponse = {
+  class_id: null,
+  has_sufficient_data: true,
+  distinct_dates_count: 2,
+  total_submitted_assessments: 3,
+  total_attempts: 6,
+  overall_accuracy_percent: 66.7,
+  daily_trends: [
+    {
+      date_key: '2026-12-24',
+      submitted_assessments_count: 1,
+      total_attempts: 2,
+      correct_count: 1,
+      accuracy_percent: 50,
+      unique_students_count: 1,
+    },
+    {
+      date_key: '2026-12-26',
+      submitted_assessments_count: 2,
+      total_attempts: 4,
+      correct_count: 3,
+      accuracy_percent: 75,
+      unique_students_count: 1,
+    },
+  ],
+  concept_changes: [
+    {
+      concept_id: 'stat_var',
+      subject_id: 'statistics',
+      concept_label: { en: 'Variance', ta: 'மாறுபாடு', hi: 'प्रसरण' },
+      earlier_date: '2026-12-24',
+      latest_date: '2026-12-26',
+      earlier_accuracy_percent: 0,
+      latest_accuracy_percent: 100,
+      change_percent: 100,
+      total_attempts: 4,
+      students_count: 1,
+    },
+  ],
+}
+
+const COHORT_TRENDS_INSUFFICIENT: ApiFacultyCohortTrendsResponse = {
+  class_id: null,
+  has_sufficient_data: false,
+  distinct_dates_count: 1,
+  total_submitted_assessments: 1,
+  total_attempts: 2,
+  overall_accuracy_percent: 50,
+  daily_trends: [
+    {
+      date_key: '2026-12-25',
+      submitted_assessments_count: 1,
+      total_attempts: 2,
+      correct_count: 1,
+      accuracy_percent: 50,
+      unique_students_count: 1,
+    },
+  ],
+  concept_changes: [],
+}
+
+const INITIAL_NOTE: ApiFacultyInterventionNote = {
+  id: 'note-1',
+  faculty_user_id: FAC_USER.id,
+  class_id: 'cls-1',
+  class_code: 'DS-101',
+  class_name: { en: 'MSc Data Science Sem 1', ta: 'தரவு அறிவியல் 1', hi: 'डेटा विज्ञान 1' },
+  subject_id: 'statistics',
+  subject_title: { en: 'Statistics', ta: 'புள்ளியியல்', hi: 'सांख्यिकी' },
+  concept_id: null,
+  concept_label: null,
+  student_id: 'stu-1',
+  student_name: 'Student Alpha',
+  action_type: 'review_concept',
+  note: 'Revisit mean before variance.',
+  completed: false,
+  created_at: '2026-12-26T10:00:00Z',
+  updated_at: '2026-12-26T10:00:00Z',
+}
+
 function renderFaculty() {
   return render(
     <LanguageProvider>
@@ -259,10 +353,29 @@ function renderFaculty() {
 describe('Phase 23 Persistent Faculty Intelligence Dashboard', () => {
   beforeEach(() => {
     window.localStorage.clear()
+    vi.clearAllMocks()
     mockGetCurrentSession.mockResolvedValue({ session: FAC_SESSION, errorCode: null })
     mockFetchCurrentUser.mockResolvedValue(FAC_USER)
     mockFetchFacultyDashboard.mockResolvedValue(LIVE_DASH)
     mockFetchFacultyStudentDetail.mockResolvedValue(STUDENT_DETAIL)
+    mockFetchFacultyCohortTrends.mockResolvedValue(COHORT_TRENDS_SUFFICIENT)
+    mockFetchFacultyInterventionNotes.mockResolvedValue([INITIAL_NOTE])
+    mockCreateFacultyInterventionNote.mockImplementation(async (_token, payload) => ({
+      ...INITIAL_NOTE,
+      id: 'note-2',
+      action_type: payload.action_type,
+      note: payload.note,
+      student_id: payload.student_id ?? null,
+      student_name: payload.student_id ? 'Student Alpha' : null,
+      completed: false,
+    }))
+    mockUpdateFacultyInterventionNote.mockImplementation(async (_token, noteId, payload) => ({
+      ...INITIAL_NOTE,
+      id: noteId,
+      note: payload.note ?? INITIAL_NOTE.note,
+      action_type: payload.action_type ?? INITIAL_NOTE.action_type,
+      completed: payload.completed ?? INITIAL_NOTE.completed,
+    }))
   })
 
   it('loads real assigned classes, evidence matrix, support insight, student detail, and EN/TA/HI support', async () => {
@@ -270,7 +383,7 @@ describe('Phase 23 Persistent Faculty Intelligence Dashboard', () => {
     renderFaculty()
 
     await waitFor(() => {
-      expect(screen.getByText('Student Alpha')).toBeInTheDocument()
+      expect(screen.getByText('alpha@college.edu')).toBeInTheDocument()
     })
     expect(screen.getByText(/authorized class data only/i)).toBeInTheDocument()
     expect(screen.getAllByText(/ds-101/i).length).toBeGreaterThanOrEqual(1)
@@ -326,7 +439,128 @@ describe('Phase 23 Persistent Faculty Intelligence Dashboard', () => {
 
     await user.click(screen.getByRole('button', { name: /try again/i }))
     await waitFor(() => {
-      expect(screen.getByText('Student Alpha')).toBeInTheDocument()
+      expect(screen.getByText('alpha@college.edu')).toBeInTheDocument()
+    })
+  })
+
+  it('renders longitudinal cohort trends chart, concept changes, and EN/TA/HI translations', async () => {
+    const user = userEvent.setup()
+    renderFaculty()
+
+    await waitFor(() => {
+      expect(
+        screen.getByRole('img', {
+          name: /longitudinal cohort accuracy and activity chart/i,
+        }),
+      ).toBeInTheDocument()
+    })
+    expect(screen.getByText(/observed results only/i)).toBeInTheDocument()
+    expect(screen.getByText('+100%')).toBeInTheDocument()
+
+    // Switch to Tamil and Hindi and confirm Phase 25 sections translate
+    await user.click(screen.getByRole('button', { name: 'தமிழ்' }))
+    expect(
+      screen.getByText(/நீண்டகால வகுப்புப் போக்கு பகுப்பாய்வு/i),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByText(/தனிப்பட்ட ஆசிரியர் தலையீட்டுக் குறிப்புகள்/i),
+    ).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'हिन्दी' }))
+    expect(screen.getByText(/दीर्घकालिक कक्षा विश्लेषण/i)).toBeInTheDocument()
+    expect(screen.getByText(/निजी फ़ैकल्टी हस्तक्षेप नोट्स/i)).toBeInTheDocument()
+  })
+
+  it('shows honest insufficient historical data state when fewer than 2 dates exist', async () => {
+    mockFetchFacultyCohortTrends.mockResolvedValueOnce(COHORT_TRENDS_INSUFFICIENT)
+    renderFaculty()
+
+    await waitFor(() => {
+      expect(screen.getByText(/insufficient historical data/i)).toBeInTheDocument()
+    })
+    expect(
+      screen.queryByRole('img', {
+        name: /longitudinal cohort accuracy and activity chart/i,
+      }),
+    ).not.toBeInTheDocument()
+  })
+
+  it('supports creating, editing, and toggling completion of private intervention notes', async () => {
+    const user = userEvent.setup()
+    renderFaculty()
+
+    await waitFor(() => {
+      expect(screen.getByText('Revisit mean before variance.')).toBeInTheDocument()
+    })
+
+    // Create new note
+    await user.type(
+      screen.getByPlaceholderText(/record teaching action/i),
+      'Schedule short revision quiz.',
+    )
+    await user.click(screen.getByRole('button', { name: /save note/i }))
+    await waitFor(() => {
+      expect(mockCreateFacultyInterventionNote).toHaveBeenCalledWith(
+        'faculty-live-token',
+        expect.objectContaining({
+          class_id: 'cls-1',
+          subject_id: 'statistics',
+          action_type: 'review_concept',
+          note: 'Schedule short revision quiz.',
+        }),
+      )
+      expect(
+        screen.getByText('Schedule short revision quiz.'),
+      ).toBeInTheDocument()
+    })
+
+    // Toggle follow-up complete on initial note
+    const completeButtons = screen.getAllByRole('button', {
+      name: /mark follow-up complete/i,
+    })
+    await user.click(completeButtons[completeButtons.length - 1])
+    await waitFor(() => {
+      expect(mockUpdateFacultyInterventionNote).toHaveBeenCalledWith(
+        'faculty-live-token',
+        'note-1',
+        { completed: true },
+      )
+    })
+
+    // Inline edit existing note
+    const editButtons = screen.getAllByRole('button', { name: /^edit$/i })
+    await user.click(editButtons[editButtons.length - 1])
+    const editBoxes = screen.getAllByRole('textbox')
+    const inlineTextarea = editBoxes[editBoxes.length - 1]
+    await user.clear(inlineTextarea)
+    await user.type(inlineTextarea, 'Updated follow-up note.')
+    await user.click(screen.getByRole('button', { name: /save changes/i }))
+    await waitFor(() => {
+      expect(mockUpdateFacultyInterventionNote).toHaveBeenCalledWith(
+        'faculty-live-token',
+        'note-1',
+        { note: 'Updated follow-up note.', action_type: 'review_concept' },
+      )
+      expect(screen.getByText('Updated follow-up note.')).toBeInTheDocument()
+    })
+  })
+
+  it('shows empty state and error/retry state for intervention notes', async () => {
+    const user = userEvent.setup()
+    mockFetchFacultyInterventionNotes
+      .mockRejectedValueOnce(new ApiError(500, 'HTTP_500', 'Notes service unavailable'))
+      .mockResolvedValueOnce([])
+
+    renderFaculty()
+    await waitFor(() => {
+      expect(screen.getByText('Notes service unavailable')).toBeInTheDocument()
+    })
+
+    await user.click(screen.getByRole('button', { name: /try again/i }))
+    await waitFor(() => {
+      expect(
+        screen.getByText(/no intervention notes recorded for the selected scope yet/i),
+      ).toBeInTheDocument()
     })
   })
 })
