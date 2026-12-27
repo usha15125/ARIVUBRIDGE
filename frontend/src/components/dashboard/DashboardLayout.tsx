@@ -64,6 +64,7 @@ export function DashboardLayout({
     activeSection === 'learning' ||
     activeSection === 'assessment' ||
     activeSection === 'profile' ||
+    activeSection === 'settings' ||
     activeSection === 'lgf' ||
     activeSection === 'knowledge-graph' ||
     activeSection === 'mentor' ||

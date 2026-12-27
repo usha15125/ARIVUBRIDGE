@@ -345,11 +345,12 @@ describe('Dashboard Authenticated vs Demo Mode', () => {
     })
   })
 
-  it('hides the redundant layout banner on live backend sections (overview/profile/assessment/lgf/knowledge-graph) and shows Preview Module on pending sections', async () => {
+  it('hides the redundant layout banner on all live authenticated student sections', async () => {
     for (const liveSection of [
       'overview',
       'learning',
       'profile',
+      'settings',
       'assessment',
       'lgf',
       'knowledge-graph',
@@ -366,12 +367,6 @@ describe('Dashboard Authenticated vs Demo Mode', () => {
       expect(screen.queryByText(/not logged in/i)).not.toBeInTheDocument()
       unmount()
     }
-
-    renderLayoutOnly('settings')
-    await waitFor(() => {
-      expect(screen.getByText(/preview module/i)).toBeInTheDocument()
-    })
-    expect(screen.queryByText(/not logged in/i)).not.toBeInTheDocument()
   })
 
   it('preserves full Preview Mode demo banner for unauthenticated visitors', async () => {

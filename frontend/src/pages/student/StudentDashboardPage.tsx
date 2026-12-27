@@ -60,6 +60,11 @@ const StudentProfilePage = lazy(() =>
     default: m.StudentProfilePage,
   })),
 )
+const StudentSettingsPage = lazy(() =>
+  import('./StudentSettingsPage').then((m) => ({
+    default: m.StudentSettingsPage,
+  })),
+)
 
 const VALID_SECTIONS: DashboardSectionId[] = [
   'overview',
@@ -195,6 +200,8 @@ export function StudentDashboardPage() {
             <LearningAnalyticsPage />
           ) : activeSection === 'profile' ? (
             <StudentProfilePage />
+          ) : activeSection === 'settings' ? (
+            <StudentSettingsPage />
           ) : (
             <UpcomingSectionPanel section={activeSection} />
           )}
