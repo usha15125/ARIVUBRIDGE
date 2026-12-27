@@ -252,7 +252,8 @@ function renderLayoutOnly(
     | 'mentor'
     | 'academic-monitor'
     | 'analytics'
-    | 'learning',
+    | 'learning'
+    | 'settings',
 ) {
   return render(
     <LanguageProvider>
@@ -347,6 +348,7 @@ describe('Dashboard Authenticated vs Demo Mode', () => {
   it('hides the redundant layout banner on live backend sections (overview/profile/assessment/lgf/knowledge-graph) and shows Preview Module on pending sections', async () => {
     for (const liveSection of [
       'overview',
+      'learning',
       'profile',
       'assessment',
       'lgf',
@@ -365,7 +367,7 @@ describe('Dashboard Authenticated vs Demo Mode', () => {
       unmount()
     }
 
-    renderLayoutOnly('learning')
+    renderLayoutOnly('settings')
     await waitFor(() => {
       expect(screen.getByText(/preview module/i)).toBeInTheDocument()
     })

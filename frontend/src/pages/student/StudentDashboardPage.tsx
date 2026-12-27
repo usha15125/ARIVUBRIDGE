@@ -25,6 +25,11 @@ const DiagnosticAssessmentPage = lazy(() =>
     default: m.DiagnosticAssessmentPage,
   })),
 )
+const MyLearningPage = lazy(() =>
+  import('./MyLearningPage').then((m) => ({
+    default: m.MyLearningPage,
+  })),
+)
 const LearningGapFingerprintPage = lazy(() =>
   import('./LearningGapFingerprintPage').then((m) => ({
     default: m.LearningGapFingerprintPage,
@@ -174,7 +179,9 @@ export function StudentDashboardPage() {
         </>
       ) : (
         <Suspense fallback={<RouteLoadingFallback />}>
-          {activeSection === 'assessment' ? (
+          {activeSection === 'learning' ? (
+            <MyLearningPage />
+          ) : activeSection === 'assessment' ? (
             <DiagnosticAssessmentPage />
           ) : activeSection === 'lgf' ? (
             <LearningGapFingerprintPage />
