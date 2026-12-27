@@ -9,6 +9,7 @@ import { Link } from 'react-router-dom'
 import { useLanguage } from '../../hooks/useLanguage'
 import { LANGUAGE_OPTIONS } from '../../i18n/authTranslations'
 import { DASHBOARD_TRANSLATIONS } from '../../i18n/dashboardTranslations'
+import { LIVE_DASHBOARD_OVERVIEW_TRANSLATIONS } from '../../i18n/liveDashboardOverviewTranslations'
 import { ONBOARDING_TRANSLATIONS } from '../../i18n/onboardingTranslations'
 import { PROFILE_TRANSLATIONS } from '../../i18n/profileTranslations'
 import type { AuthenticatedUser } from '../../types/auth'
@@ -19,15 +20,18 @@ interface WelcomeBannerProps {
   profile: StudentProfileSummary
   persistedProfile?: PersistedStudentProfileResponse | null
   authUser?: AuthenticatedUser | null
+  liveAssessmentsCount?: number | null
 }
 
 export function WelcomeBanner({
   profile,
   persistedProfile,
   authUser,
+  liveAssessmentsCount,
 }: WelcomeBannerProps) {
   const { language } = useLanguage()
   const dt = DASHBOARD_TRANSLATIONS[language]
+  const lt = LIVE_DASHBOARD_OVERVIEW_TRANSLATIONS[language]
   const ot = ONBOARDING_TRANSLATIONS[language]
   const pt = PROFILE_TRANSLATIONS[language]
 
@@ -163,7 +167,13 @@ export function WelcomeBanner({
                 className="h-2 w-2 rounded-full bg-progress-300"
                 aria-hidden="true"
               />
-              <span>{dt.welcome[profile.learningStatusKey]}</span>
+              <span>
+                {typeof liveAssessmentsCount === 'number'
+                  ? liveAssessmentsCount > 0
+                    ? lt.statusActive(liveAssessmentsCount)
+                    : lt.statusGettingStarted
+                  : dt.welcome[profile.learningStatusKey]}
+              </span>
             </p>
           </div>
         </div>

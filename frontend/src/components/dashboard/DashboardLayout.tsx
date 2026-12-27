@@ -60,6 +60,7 @@ export function DashboardLayout({
 
   const isLiveSession = isAuthenticated && user !== null
   const isLiveBackendSection =
+    activeSection === 'overview' ||
     activeSection === 'assessment' ||
     activeSection === 'profile' ||
     activeSection === 'lgf' ||

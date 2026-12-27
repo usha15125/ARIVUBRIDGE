@@ -3,14 +3,20 @@ import { useParams } from 'react-router-dom'
 import { DashboardLayout } from '../../components/dashboard/DashboardLayout'
 import { LearningOverview } from '../../components/dashboard/LearningOverview'
 import { LgfPreviewCard } from '../../components/dashboard/LgfPreviewCard'
+import { LiveDashboardOverview } from '../../components/dashboard/LiveDashboardOverview'
 import { QuickActions } from '../../components/dashboard/QuickActions'
 import { RecentActivityList } from '../../components/dashboard/RecentActivityList'
 import { UpcomingSectionPanel } from '../../components/dashboard/UpcomingSectionPanel'
 import { WelcomeBanner } from '../../components/dashboard/WelcomeBanner'
 import { RouteLoadingFallback } from '../../components/ui/RouteLoadingFallback'
 import { useAuth } from '../../hooks/useAuth'
-import { fetchMyStudentProfile } from '../../services/apiClient'
+import {
+  ApiError,
+  fetchMyAcademicMonitor,
+  fetchMyStudentProfile,
+} from '../../services/apiClient'
 import { getStudentDashboardDemoData } from '../../services/dashboardService'
+import type { ApiAcademicMonitorResponse } from '../../types/academicMonitorApi'
 import type { DashboardSectionId } from '../../types/dashboard'
 import type { PersistedStudentProfileResponse } from '../../types/profile'
 
@@ -78,14 +84,20 @@ export function StudentDashboardPage() {
   }>()
   const activeSection = subjectId ? 'assessment' : resolveSection(section)
   const data = getStudentDashboardDemoData()
-  const { session, user } = useAuth()
+  const { isAuthenticated, session, user } = useAuth()
+  const accessToken = isAuthenticated ? (session?.access_token ?? null) : null
   const [persistedProfile, setPersistedProfile] =
     useState<PersistedStudentProfileResponse | null>(null)
+  const [liveMonitor, setLiveMonitor] =
+    useState<ApiAcademicMonitorResponse | null>(null)
+  const [monitorLoading, setMonitorLoading] = useState(Boolean(accessToken))
+  const [monitorError, setMonitorError] = useState<string | null>(null)
+  const [reloadCount, setReloadCount] = useState(0)
 
   useEffect(() => {
-    if (activeSection !== 'overview' || !session?.access_token) return
+    if (activeSection !== 'overview' || !accessToken) return
     const controller = new AbortController()
-    void fetchMyStudentProfile(session.access_token, controller.signal)
+    void fetchMyStudentProfile(accessToken, controller.signal)
       .then((res) => {
         if (!controller.signal.aborted) {
           setPersistedProfile(res)
@@ -94,8 +106,32 @@ export function StudentDashboardPage() {
       .catch(() => {
         // Leave persistedProfile null so UI never fabricates real profile data.
       })
+    void fetchMyAcademicMonitor(accessToken, controller.signal)
+      .then((res) => {
+        if (!controller.signal.aborted) {
+          setLiveMonitor(res)
+          setMonitorError(null)
+        }
+      })
+      .catch((err) => {
+        if (!controller.signal.aborted) {
+          setLiveMonitor(null)
+          setMonitorError(err instanceof ApiError ? err.message : null)
+        }
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) {
+          setMonitorLoading(false)
+        }
+      })
     return () => controller.abort()
-  }, [activeSection, session?.access_token])
+  }, [activeSection, accessToken, reloadCount])
+
+  const handleRetryOverview = () => {
+    setMonitorLoading(true)
+    setMonitorError(null)
+    setReloadCount((c) => c + 1)
+  }
 
   return (
     <DashboardLayout activeSection={activeSection}>
@@ -105,20 +141,36 @@ export function StudentDashboardPage() {
             profile={data.profile}
             persistedProfile={persistedProfile}
             authUser={user}
+            liveAssessmentsCount={
+              accessToken && liveMonitor
+                ? liveMonitor.overview.total_completed_assessments
+                : null
+            }
           />
 
-          <LearningOverview metrics={data.metrics} subjects={data.subjects} />
+          {accessToken ? (
+            <LiveDashboardOverview
+              monitor={liveMonitor}
+              loading={monitorLoading}
+              error={monitorError}
+              onRetry={handleRetryOverview}
+            />
+          ) : (
+            <>
+              <LearningOverview metrics={data.metrics} subjects={data.subjects} />
 
-          <div className="grid gap-6 xl:grid-cols-12">
-            <div className="xl:col-span-7">
-              <LgfPreviewCard lgf={data.lgf} />
-            </div>
-            <div className="xl:col-span-5">
-              <QuickActions />
-            </div>
-          </div>
+              <div className="grid gap-6 xl:grid-cols-12">
+                <div className="xl:col-span-7">
+                  <LgfPreviewCard lgf={data.lgf} />
+                </div>
+                <div className="xl:col-span-5">
+                  <QuickActions />
+                </div>
+              </div>
 
-          <RecentActivityList activities={data.recentActivities} />
+              <RecentActivityList activities={data.recentActivities} />
+            </>
+          )}
         </>
       ) : (
         <Suspense fallback={<RouteLoadingFallback />}>
