@@ -1,1 +1,1 @@
-"""Administrative and idempotent database seeding scripts."""
+"""Backend-only administrative CLI scripts (never exposed over HTTP)."""

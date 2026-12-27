@@ -158,6 +158,13 @@ class Settings(BaseSettings):
         le=30,
         description="HTTP timeout for fetching JWKS signing keys in seconds.",
     )
+    supabase_service_role_key: Optional[SecretStr] = Field(
+        default=None,
+        description=(
+            "Backend-only Supabase service-role/secret key used strictly by offline "
+            "admin CLI scripts (never exposed to frontend, HTTP APIs, or logs)."
+        ),
+    )
 
     # Google Gemini AI provider settings (backend-only; NEVER exposed to frontend).
     gemini_api_key: Optional[SecretStr] = Field(
@@ -330,6 +337,21 @@ class Settings(BaseSettings):
             and self.get_supabase_jwks_url() is not None
             and not self.has_placeholder_supabase_auth_config()
         )
+
+    def get_supabase_service_role_key(self) -> Optional[str]:
+        """Return the backend-only Supabase service-role key (never log or expose)."""
+        if self.supabase_service_role_key is None:
+            return None
+        raw = self.supabase_service_role_key.get_secret_value().strip()
+        return raw or None
+
+    def has_supabase_service_role_key(self) -> bool:
+        """Return True when a non-placeholder service-role key is set on the backend."""
+        key = self.get_supabase_service_role_key()
+        if not key:
+            return False
+        lowered = key.lower()
+        return not any(marker in lowered for marker in _PLACEHOLDER_MARKERS)
 
     def get_gemini_api_key(self) -> Optional[str]:
         """Return the configured Gemini API key (backend-only; never log or expose)."""

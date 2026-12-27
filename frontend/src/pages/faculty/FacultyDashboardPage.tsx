@@ -1,279 +1,249 @@
 import {
+  AlertCircle,
   ArrowLeft,
-  BarChart3,
+  BookOpen,
   ClipboardCheck,
-  ClipboardList,
-  Grid,
+  GraduationCap,
   Info,
-  LayoutDashboard,
   Lightbulb,
+  Loader2,
   LogOut,
-  Menu,
-  ShieldAlert,
+  RefreshCw,
+  ShieldCheck,
   Sparkles,
   Users,
   X,
 } from 'lucide-react'
-import { useEffect, useMemo, useState, type ComponentType } from 'react'
+import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { AssessmentOverviewPanel } from '../../components/faculty/AssessmentOverviewPanel'
-import { ClassPerformanceCharts } from '../../components/faculty/ClassPerformanceCharts'
-import { ClassSelector } from '../../components/faculty/ClassSelector'
-import { FacultyActivityPanel } from '../../components/faculty/FacultyActivityPanel'
-import { FacultyOverviewCards } from '../../components/faculty/FacultyOverviewCards'
-import { InterventionRecommendations } from '../../components/faculty/InterventionRecommendations'
-import { LearningGapHeatmap } from '../../components/faculty/LearningGapHeatmap'
-import { StudentDetailPanel } from '../../components/faculty/StudentDetailPanel'
-import { StudentLearningTable } from '../../components/faculty/StudentLearningTable'
 import { BrandLogo } from '../../components/ui/BrandLogo'
 import { LanguageSwitcher } from '../../components/ui/LanguageSwitcher'
 import { useAuth } from '../../hooks/useAuth'
 import { useLanguage } from '../../hooks/useLanguage'
 import { FACULTY_TRANSLATIONS } from '../../i18n/facultyTranslations'
+import { PERSISTENT_FACULTY_TRANSLATIONS } from '../../i18n/persistentFacultyTranslations'
 import {
-  buildFacultyDashboardSnapshot,
-  getFacultyDemoClasses,
-  loadFacultyNotes,
-  saveFacultyNotes,
-} from '../../services/facultyService'
-import type { SubjectId } from '../../types/assessment'
+  ApiError,
+  fetchFacultyDashboard,
+  fetchFacultyStudentDetail,
+} from '../../services/apiClient'
 import type {
-  FacultyInterventionNote,
-  FacultySectionId,
-} from '../../types/faculty'
+  ApiFacultyConceptStatus,
+  ApiFacultyDashboardResponse,
+  ApiFacultyStudentDetailResponse,
+  ApiFacultySupportInsight,
+} from '../../types/facultyApi'
 
-const FACULTY_NAV: Array<{
-  id: FacultySectionId
-  icon: ComponentType<{ className?: string; 'aria-hidden'?: boolean | 'true' | 'false' }>
-}> = [
-  { id: 'overview', icon: LayoutDashboard },
-  { id: 'analytics', icon: BarChart3 },
-  { id: 'heatmap', icon: Grid },
-  { id: 'students', icon: Users },
-  { id: 'interventions', icon: Lightbulb },
-  { id: 'assessments', icon: ClipboardCheck },
-  { id: 'activity', icon: ClipboardList },
-]
+const STATUS_STYLE: Record<ApiFacultyConceptStatus, string> = {
+  strong_evidence: 'border-emerald-200 bg-emerald-50 text-emerald-800',
+  developing: 'border-progress-100 bg-progress-50 text-progress-800',
+  needs_more_practice: 'border-amber-200 bg-amber-50 text-amber-900',
+  not_assessed: 'border-slate-200 bg-slate-100 text-slate-600',
+}
+
+function formatDate(iso: string, lang: 'en' | 'ta' | 'hi'): string {
+  const locale = lang === 'ta' ? 'ta-IN' : lang === 'hi' ? 'hi-IN' : 'en-IN'
+  const date = new Date(iso)
+  if (Number.isNaN(date.getTime())) return iso
+  return new Intl.DateTimeFormat(locale, {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+  }).format(date)
+}
 
 export function FacultyDashboardPage() {
   const { language, t } = useLanguage()
-  const { logout } = useAuth()
+  const { session, user, logout } = useAuth()
   const navigate = useNavigate()
   const ft = FACULTY_TRANSLATIONS[language]
-  const classes = useMemo(() => getFacultyDemoClasses(), [])
+  const pft = PERSISTENT_FACULTY_TRANSLATIONS[language]
+
+  const accessToken = session?.access_token ?? null
+
+  const [selectedClassId, setSelectedClassId] = useState<string>('')
+  const [data, setData] = useState<ApiFacultyDashboardResponse | null>(null)
+  const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState<string | null>(null)
+  const [reloadCount, setReloadCount] = useState(0)
+
+  // Authorized student detail state
+  const [selectedStudentId, setSelectedStudentId] = useState<string | null>(null)
+  const [studentDetail, setStudentDetail] =
+    useState<ApiFacultyStudentDetailResponse | null>(null)
+  const [detailLoading, setDetailLoading] = useState(false)
+  const [detailError, setDetailError] = useState<string | null>(null)
+
+  useEffect(() => {
+    if (!accessToken) return
+    const controller = new AbortController()
+    void fetchFacultyDashboard(
+      accessToken,
+      selectedClassId || null,
+      controller.signal,
+    )
+      .then((res) => {
+        if (controller.signal.aborted) return
+        setData(res)
+        setLoadError(null)
+      })
+      .catch((err) => {
+        if (controller.signal.aborted) return
+        setLoadError(err instanceof ApiError ? err.message : pft.loadErrorTitle)
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setLoading(false)
+      })
+    return () => controller.abort()
+  }, [accessToken, selectedClassId, reloadCount, pft.loadErrorTitle])
+
+  const handleClassChange = (nextClassId: string) => {
+    setLoading(true)
+    setLoadError(null)
+    setSelectedStudentId(null)
+    setStudentDetail(null)
+    setDetailError(null)
+    setSelectedClassId(nextClassId)
+  }
+
+  const handleRetry = () => {
+    setLoading(true)
+    setLoadError(null)
+    setReloadCount((c) => c + 1)
+  }
+
+  const handleOpenStudentDetail = async (studentId: string) => {
+    if (!accessToken || !data) return
+    const classIdForLookup =
+      selectedClassId || (data.classes.length === 1 ? data.classes[0].id : '')
+    if (!classIdForLookup) {
+      setDetailError(pft.detailPanel.error)
+      return
+    }
+    setSelectedStudentId(studentId)
+    setDetailLoading(true)
+    setDetailError(null)
+    setStudentDetail(null)
+    try {
+      const detail = await fetchFacultyStudentDetail(
+        accessToken,
+        classIdForLookup,
+        studentId,
+      )
+      setStudentDetail(detail)
+    } catch (err) {
+      setDetailError(err instanceof ApiError ? err.message : pft.detailPanel.error)
+    } finally {
+      setDetailLoading(false)
+    }
+  }
 
   const handleLogout = async () => {
-    setMobileMenuOpen(false)
     await logout()
     navigate('/login', { replace: true })
   }
 
-  const [activeSection, setActiveSection] =
-    useState<FacultySectionId>('overview')
-  const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
-  const [selectedClassId, setSelectedClassId] = useState(classes[0].id)
-  const [subjectFilter, setSubjectFilter] = useState<'all' | SubjectId>('all')
-  const [topicFilter, setTopicFilter] = useState<'all' | string>('all')
-  const [selectedStudentId, setSelectedStudentId] = useState<string | null>(
-    null,
-  )
-  const [notes, setNotes] = useState<FacultyInterventionNote[]>(() =>
-    loadFacultyNotes(),
-  )
-
-  useEffect(() => {
-    if (!mobileMenuOpen) return
-    const handleKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setMobileMenuOpen(false)
+  const renderInsightText = (insight: ApiFacultySupportInsight): string => {
+    switch (insight.kind) {
+      case 'no_classes':
+        return pft.insightsSection.noClasses
+      case 'no_assessments':
+        return pft.insightsSection.noAssessments
+      case 'prerequisite_review':
+        return pft.insightsSection.prerequisiteReview(
+          insight.concept_label?.[language] ?? '',
+          insight.prerequisite_label?.[language] ?? '',
+          insight.affected_students_count,
+        )
+      default:
+        return pft.insightsSection.conceptExplanation(
+          insight.concept_label?.[language] ?? '',
+          insight.affected_students_count,
+        )
     }
-    window.addEventListener('keydown', handleKey)
-    return () => window.removeEventListener('keydown', handleKey)
-  }, [mobileMenuOpen])
-
-  const snapshot = useMemo(
-    () =>
-      buildFacultyDashboardSnapshot(selectedClassId, subjectFilter, topicFilter),
-    [selectedClassId, subjectFilter, topicFilter],
-  )
-
-  const selectedStudentSummary =
-    snapshot.studentSummaries.find((s) => s.student.id === selectedStudentId) ??
-    null
-
-  const classNotes = notes.filter((n) => n.classId === selectedClassId)
-
-  const updateNotes = (next: FacultyInterventionNote[]) => {
-    setNotes(next)
-    saveFacultyNotes(next)
   }
 
-  const handleClassChange = (nextClassId: string) => {
-    setSelectedClassId(nextClassId)
-    setSubjectFilter('all')
-    setTopicFilter('all')
-    setSelectedStudentId(null)
-  }
-
-  const handleSubjectChange = (nextSubject: 'all' | SubjectId) => {
-    setSubjectFilter(nextSubject)
-    setTopicFilter('all')
-  }
-
-  const renderSidebar = (isDrawer: boolean) => (
-    <div className="flex h-full flex-col bg-navy-900 text-white">
-      <div className="flex items-center justify-between border-b border-white/10 px-5 py-5">
-        <Link
-          to="/"
-          onClick={() => setMobileMenuOpen(false)}
-          className="rounded-lg focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-progress-300"
-        >
-          <BrandLogo tone="light" subtitle={ft.nav.brandSubtitle} />
-        </Link>
-        {isDrawer && (
-          <button
-            type="button"
-            onClick={() => setMobileMenuOpen(false)}
-            aria-label={ft.nav.closeMenu}
-            className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-lg text-slate-300 hover:bg-white/10 hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-progress-300"
-          >
-            <X className="h-5 w-5" aria-hidden="true" />
-          </button>
-        )}
-      </div>
-
-      <nav
-        aria-label={ft.nav.navigationLabel}
-        className="flex-1 space-y-1 overflow-y-auto px-3 py-5"
-      >
-        {FACULTY_NAV.map(({ id, icon: Icon }) => {
-          const isActive = activeSection === id
-          return (
-            <button
-              key={id}
-              type="button"
-              onClick={() => {
-                setActiveSection(id)
-                setMobileMenuOpen(false)
-              }}
-              aria-current={isActive ? 'page' : undefined}
-              className={`group flex w-full cursor-pointer items-center gap-3 rounded-lg px-3.5 py-2.5 text-left text-sm transition-all duration-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-progress-300 ${
-                isActive
-                  ? 'bg-violet-soft-600/30 font-semibold text-white ring-1 ring-inset ring-violet-soft-400/45'
-                  : 'font-medium text-slate-300 hover:bg-white/8 hover:text-white'
-              }`}
-            >
-              <Icon
-                className={`h-4 w-4 shrink-0 ${
-                  isActive
-                    ? 'text-progress-300'
-                    : 'text-slate-400 group-hover:text-progress-300'
-                }`}
-                aria-hidden="true"
-              />
-              <span className="truncate">{ft.nav.items[id]}</span>
-            </button>
-          )
-        })}
-      </nav>
-
-      <div className="space-y-2.5 border-t border-white/10 p-4">
-        <div className="rounded-lg border border-white/10 bg-white/5 px-3.5 py-3">
-          <div className="flex items-center gap-2 text-xs font-semibold text-violet-soft-100">
-            <Info className="h-3.5 w-3.5 shrink-0 text-violet-soft-400" aria-hidden="true" />
-            <span>{ft.nav.demoRoleTitle}</span>
-          </div>
-          <p className="mt-1 text-[11px] leading-relaxed text-slate-300">
-            {ft.nav.demoRoleSubtitle}
-          </p>
-        </div>
-
-        <Link
-          to="/faculty/analytics"
-          onClick={() => setMobileMenuOpen(false)}
-          className="flex items-center gap-2 rounded-lg border border-progress-300/30 bg-progress-500/12 px-3 py-2 text-xs font-medium text-progress-100 transition-colors hover:bg-progress-500/20 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-progress-300"
-        >
-          <BarChart3 className="h-3.5 w-3.5 text-progress-300" aria-hidden="true" />
-          <span>{ft.nav.items.analytics}</span>
-        </Link>
-
-        <Link
-          to="/dashboard"
-          onClick={() => setMobileMenuOpen(false)}
-          className="flex items-center gap-2 rounded-lg border border-white/15 bg-white/5 px-3 py-2 text-xs font-medium text-progress-300 transition-colors hover:bg-white/12 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-progress-300"
-        >
-          <Users className="h-3.5 w-3.5" aria-hidden="true" />
-          <span>{ft.nav.switchToStudent}</span>
-        </Link>
-
-        <Link
-          to="/"
-          onClick={() => setMobileMenuOpen(false)}
-          className="flex items-center gap-2 rounded-lg px-3 py-1.5 text-xs font-medium text-slate-300 transition-colors hover:bg-white/8 hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-progress-300"
-        >
-          <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
-          <span>{ft.nav.backToHome}</span>
-        </Link>
-
-        <button
-          type="button"
-          onClick={() => void handleLogout()}
-          className="flex w-full cursor-pointer items-center gap-2 rounded-lg border border-rose-400/25 bg-rose-500/10 px-3 py-2 text-xs font-medium text-rose-100 transition-colors hover:bg-rose-500/20 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-progress-300"
-        >
-          <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
-          <span>{t.common.signOut}</span>
-        </button>
-      </div>
-    </div>
+  const canInspectStudent = Boolean(
+    selectedClassId || (data && data.classes.length === 1),
   )
 
   return (
     <div className="min-h-screen bg-slate-50 lg:flex">
+      {/* Persistent Deep Navy Sidebar */}
       <aside className="hidden lg:sticky lg:top-0 lg:block lg:h-screen lg:w-68 lg:shrink-0">
-        {renderSidebar(false)}
-      </aside>
+        <div className="flex h-full flex-col bg-navy-900 text-white">
+          <div className="border-b border-white/10 px-5 py-5">
+            <Link
+              to="/"
+              className="rounded-lg focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-progress-300"
+            >
+              <BrandLogo tone="light" subtitle={ft.nav.brandSubtitle} />
+            </Link>
+          </div>
 
-      {mobileMenuOpen && (
-        <div
-          className="fixed inset-0 z-50 lg:hidden"
-          role="dialog"
-          aria-modal="true"
-          aria-label={ft.nav.navigationLabel}
-        >
-          <button
-            type="button"
-            aria-label={ft.nav.closeMenu}
-            onClick={() => setMobileMenuOpen(false)}
-            className="fixed inset-0 cursor-pointer bg-navy-950/60 backdrop-blur-[2px]"
-          />
-          <div className="relative z-10 h-full w-72 max-w-[85vw] shadow-2xl">
-            {renderSidebar(true)}
+          <div className="flex-1 space-y-3 p-4">
+            <div className="rounded-lg border border-white/10 bg-white/5 px-3.5 py-3">
+              <div className="flex items-center gap-2 text-xs font-semibold text-progress-300">
+                <ShieldCheck className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                <span>{user?.full_name ?? 'Faculty'}</span>
+              </div>
+              <p className="mt-1 truncate text-[11px] text-slate-300">
+                {user?.email ?? ''}
+              </p>
+            </div>
+            <Link
+              to="/faculty/classes"
+              className="flex items-center gap-2 rounded-lg border border-white/15 bg-white/5 px-3 py-2 text-xs font-medium text-progress-100 hover:bg-white/12"
+            >
+              <BookOpen className="h-3.5 w-3.5 text-progress-300" aria-hidden="true" />
+              <span>{pft.classesSection.title}</span>
+            </Link>
+          </div>
+
+          <div className="space-y-2 border-t border-white/10 p-4">
+            <Link
+              to="/"
+              className="flex items-center gap-2 rounded-lg px-3 py-2 text-xs font-medium text-slate-300 hover:bg-white/8 hover:text-white"
+            >
+              <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>{ft.nav.backToHome}</span>
+            </Link>
+            <button
+              type="button"
+              onClick={() => void handleLogout()}
+              className="flex w-full cursor-pointer items-center gap-2 rounded-lg border border-rose-400/25 bg-rose-500/10 px-3 py-2 text-xs font-medium text-rose-100 hover:bg-rose-500/20"
+            >
+              <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>{t.common.signOut}</span>
+            </button>
           </div>
         </div>
-      )}
+      </aside>
 
+      {/* Main Content */}
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="sticky top-0 z-30 border-b border-slate-200/90 bg-white/90 backdrop-blur">
           <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6 lg:px-8">
             <div className="flex min-w-0 items-center gap-3">
-              <button
-                type="button"
-                onClick={() => setMobileMenuOpen(true)}
-                aria-label={ft.nav.openMenu}
-                aria-expanded={mobileMenuOpen}
-                className="flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-lg border border-slate-200 bg-white text-navy-900 hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-royal-600 lg:hidden"
-              >
-                <Menu className="h-5 w-5" aria-hidden="true" />
-              </button>
               <h1 className="truncate text-lg font-bold tracking-tight text-navy-900 sm:text-xl">
-                {ft.nav.items[activeSection]}
+                {ft.header.title}
               </h1>
-              <span className="hidden items-center gap-1 rounded-full border border-violet-soft-100 bg-violet-soft-50 px-2.5 py-0.5 text-xs font-medium text-violet-soft-700 sm:inline-flex">
-                <Sparkles className="h-3 w-3" aria-hidden="true" />
-                {ft.header.badge}
+              <span className="hidden items-center gap-1 rounded-full border border-progress-100 bg-progress-50 px-2.5 py-0.5 text-xs font-medium text-progress-700 sm:inline-flex">
+                <ShieldCheck className="h-3 w-3" aria-hidden="true" />
+                {pft.liveBadge}
               </span>
             </div>
-
-            <LanguageSwitcher variant="surface" />
+            <div className="flex items-center gap-2">
+              <LanguageSwitcher variant="surface" />
+              <button
+                type="button"
+                onClick={() => void handleLogout()}
+                className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 lg:hidden"
+              >
+                <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>{t.common.signOut}</span>
+              </button>
+            </div>
           </div>
         </header>
 
@@ -284,14 +254,10 @@ export function FacultyDashboardPage() {
               className="pointer-events-none absolute -top-20 -right-16 h-64 w-64 rounded-full bg-violet-soft-600/24 blur-3xl"
               aria-hidden="true"
             />
-            <div
-              className="pointer-events-none absolute -bottom-24 left-1/3 h-64 w-64 rounded-full bg-progress-500/14 blur-3xl"
-              aria-hidden="true"
-            />
             <div className="relative z-10 max-w-3xl">
               <span className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-3 py-1 text-xs font-medium text-progress-300 ring-1 ring-inset ring-white/15">
                 <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
-                {ft.header.badge}
+                {pft.liveBadge}
               </span>
               <h2 className="mt-3 text-2xl font-bold tracking-tight text-white sm:text-3xl">
                 {ft.header.title}
@@ -302,104 +268,546 @@ export function FacultyDashboardPage() {
             </div>
           </section>
 
-          {/* Transparent Demo RBAC Notice */}
-          <div
-            role="status"
-            className="flex items-start gap-2.5 rounded-xl border border-amber-200 bg-amber-50/80 px-4 py-3 text-xs leading-relaxed text-amber-950"
-          >
-            <ShieldAlert
-              className="mt-0.5 h-4 w-4 shrink-0 text-amber-700"
-              aria-hidden="true"
-            />
-            <p>
-              <strong className="font-semibold">
-                {ft.header.rbacNoticeTitle}:
-              </strong>{' '}
-              {ft.header.rbacNoticeMessage}
-            </p>
+          {/* Authorized Data Notice + Pending Sub-Features Notice */}
+          <div className="grid gap-3 lg:grid-cols-2">
+            <div
+              role="status"
+              className="flex items-start gap-2.5 rounded-xl border border-progress-100 bg-progress-50/80 px-4 py-3 text-xs leading-relaxed text-slate-700"
+            >
+              <ShieldCheck
+                className="mt-0.5 h-4 w-4 shrink-0 text-progress-700"
+                aria-hidden="true"
+              />
+              <p>
+                <strong className="font-semibold text-navy-900">
+                  {pft.liveBannerTitle}:
+                </strong>{' '}
+                {pft.liveBannerMessage}
+              </p>
+            </div>
+
+            <div className="flex items-start gap-2.5 rounded-xl border border-slate-200 bg-white px-4 py-3 text-xs leading-relaxed text-slate-600">
+              <Info
+                className="mt-0.5 h-4 w-4 shrink-0 text-violet-soft-600"
+                aria-hidden="true"
+              />
+              <p>{pft.pendingNotesNotice}</p>
+            </div>
           </div>
 
-          <ClassSelector
-            classes={classes}
-            selectedClassId={selectedClassId}
-            subjectFilter={subjectFilter}
-            topicFilter={topicFilter}
-            totalStudents={snapshot.overview.totalStudents}
-            totalAttempts={snapshot.overview.totalAttempts}
-            onClassChange={handleClassChange}
-            onSubjectChange={handleSubjectChange}
-            onTopicChange={setTopicFilter}
-          />
-
-          {activeSection === 'overview' && (
-            <>
-              <FacultyOverviewCards overview={snapshot.overview} />
-              <LearningGapHeatmap rows={snapshot.heatmapRows} />
-              <InterventionRecommendations
-                interventions={snapshot.interventions}
-              />
-              <ClassPerformanceCharts
-                subjectPerformance={snapshot.subjectPerformance}
-                topicPerformance={snapshot.topicPerformance}
-                hasLongitudinalSessions={snapshot.hasLongitudinalSessions}
-              />
-            </>
-          )}
-
-          {activeSection === 'analytics' && (
-            <ClassPerformanceCharts
-              subjectPerformance={snapshot.subjectPerformance}
-              topicPerformance={snapshot.topicPerformance}
-              hasLongitudinalSessions={snapshot.hasLongitudinalSessions}
-            />
-          )}
-
-          {activeSection === 'heatmap' && (
-            <LearningGapHeatmap rows={snapshot.heatmapRows} />
-          )}
-
-          {activeSection === 'students' && (
-            <div className="space-y-6">
-              <StudentLearningTable
-                summaries={snapshot.studentSummaries}
-                selectedStudentId={selectedStudentId}
-                onSelectStudent={setSelectedStudentId}
-              />
-              {selectedStudentSummary && (
-                <StudentDetailPanel
-                  summary={selectedStudentSummary}
-                  onClose={() => setSelectedStudentId(null)}
-                />
-              )}
+          {/* Loading */}
+          {loading && (
+            <div
+              role="status"
+              className="flex flex-col items-center justify-center gap-3 rounded-xl border border-slate-200 bg-white py-14 text-center shadow-[var(--shadow-card)]"
+            >
+              <Loader2 className="h-7 w-7 animate-spin text-royal-600" aria-hidden="true" />
+              <p className="text-sm font-medium text-slate-700">{pft.loadingTitle}</p>
             </div>
           )}
 
-          {activeSection === 'interventions' && (
-            <InterventionRecommendations
-              interventions={snapshot.interventions}
-            />
+          {/* Error */}
+          {!loading && loadError && (
+            <div
+              role="alert"
+              className="rounded-xl border border-rose-200 bg-rose-50 p-6 text-center"
+            >
+              <AlertCircle className="mx-auto h-7 w-7 text-rose-600" aria-hidden="true" />
+              <h3 className="mt-3 text-base font-bold text-rose-950">
+                {pft.loadErrorTitle}
+              </h3>
+              <p className="mt-1 text-xs text-rose-800">{loadError}</p>
+              <button
+                type="button"
+                onClick={handleRetry}
+                className="mt-4 inline-flex min-h-10 cursor-pointer items-center gap-2 rounded-lg bg-royal-600 px-4 py-2 text-xs font-semibold text-white hover:bg-royal-700"
+              >
+                <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>{pft.retryButton}</span>
+              </button>
+            </div>
           )}
 
-          {activeSection === 'assessments' && (
-            <AssessmentOverviewPanel rows={snapshot.assessments} />
-          )}
+          {/* Live Faculty Dashboard */}
+          {!loading && !loadError && data && (
+            <>
+              {/* Overview KPIs */}
+              <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
+                <div className="rounded-xl border border-slate-200/90 bg-white p-4 shadow-[var(--shadow-card)]">
+                  <p className="text-xs font-medium text-slate-500">
+                    {pft.overview.assignedClasses}
+                  </p>
+                  <p className="mt-2 text-2xl font-bold text-navy-900">
+                    {data.overview.assigned_classes_count}
+                  </p>
+                </div>
+                <div className="rounded-xl border border-slate-200/90 bg-white p-4 shadow-[var(--shadow-card)]">
+                  <p className="text-xs font-medium text-slate-500">
+                    {pft.overview.enrolledStudents}
+                  </p>
+                  <p className="mt-2 text-2xl font-bold text-navy-900">
+                    {data.overview.total_enrolled_students}
+                  </p>
+                </div>
+                <div className="rounded-xl border border-slate-200/90 bg-white p-4 shadow-[var(--shadow-card)]">
+                  <p className="text-xs font-medium text-slate-500">
+                    {pft.overview.submittedAssessments}
+                  </p>
+                  <p className="mt-2 text-2xl font-bold text-navy-900">
+                    {data.overview.total_submitted_assessments}
+                  </p>
+                </div>
+                <div className="rounded-xl border border-slate-200/90 bg-white p-4 shadow-[var(--shadow-card)]">
+                  <p className="text-xs font-medium text-slate-500">
+                    {pft.overview.conceptsAssessed}
+                  </p>
+                  <p className="mt-2 text-2xl font-bold text-navy-900">
+                    {data.overview.concepts_assessed_count}
+                  </p>
+                </div>
+                <div className="rounded-xl border border-slate-200/90 bg-white p-4 shadow-[var(--shadow-card)]">
+                  <p className="text-xs font-medium text-slate-500">
+                    {pft.overview.conceptsNeedingAttention}
+                  </p>
+                  <p className="mt-2 text-2xl font-bold text-amber-700">
+                    {data.overview.concepts_requiring_attention_count}
+                  </p>
+                </div>
+              </section>
 
-          {activeSection === 'activity' && (
-            <FacultyActivityPanel
-              classId={selectedClassId}
-              notes={classNotes}
-              onAddNote={(note) => updateNotes([note, ...notes])}
-              onToggleComplete={(noteId) =>
-                updateNotes(
-                  notes.map((n) =>
-                    n.id === noteId ? { ...n, completed: !n.completed } : n,
-                  ),
-                )
-              }
-              onDeleteNote={(noteId) =>
-                updateNotes(notes.filter((n) => n.id !== noteId))
-              }
-            />
+              {/* Assigned Classes */}
+              <section className="rounded-xl border border-slate-200/90 bg-white p-5 shadow-[var(--shadow-card)]">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex items-center gap-2">
+                    <BookOpen className="h-4 w-4 text-royal-600" aria-hidden="true" />
+                    <h3 className="text-base font-bold text-navy-900">
+                      {pft.classesSection.title}
+                    </h3>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Link
+                      to="/faculty/classes"
+                      className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-royal-600 px-3 text-xs font-semibold text-white hover:bg-royal-700"
+                    >
+                      <BookOpen className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>{pft.classesSection.title}</span>
+                    </Link>
+                    {data.classes.length > 0 && (
+                      <select
+                        aria-label={pft.classesSection.title}
+                        value={selectedClassId}
+                        onChange={(e) => handleClassChange(e.target.value)}
+                        className="h-9 rounded-lg border border-slate-300 bg-white px-3 text-xs font-medium text-navy-900"
+                      >
+                        <option value="">{pft.classesSection.allClassesOption}</option>
+                        {data.classes.map((cls) => (
+                          <option key={cls.id} value={cls.id}>
+                            {cls.code} — {cls.name[language]}
+                          </option>
+                        ))}
+                      </select>
+                    )}
+                  </div>
+                </div>
+
+                {data.classes.length === 0 ? (
+                  <div className="mt-4 rounded-xl border border-dashed border-slate-300 bg-slate-50/70 p-6 text-center">
+                    <GraduationCap
+                      className="mx-auto h-8 w-8 text-slate-400"
+                      aria-hidden="true"
+                    />
+                    <h4 className="mt-2 text-sm font-bold text-navy-900">
+                      {pft.classesSection.emptyTitle}
+                    </h4>
+                    <p className="mx-auto mt-1 max-w-lg text-xs text-slate-600">
+                      {pft.classesSection.emptyMessage}
+                    </p>
+                  </div>
+                ) : (
+                  <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                    {data.classes.map((cls) => {
+                      const active = selectedClassId === cls.id
+                      return (
+                        <button
+                          key={cls.id}
+                          type="button"
+                          onClick={() => handleClassChange(active ? '' : cls.id)}
+                          className={`cursor-pointer rounded-xl border p-4 text-left transition-colors ${
+                            active
+                              ? 'border-royal-300 bg-royal-50/70'
+                              : 'border-slate-200 bg-slate-50/60 hover:border-slate-300'
+                          }`}
+                        >
+                          <p className="text-[11px] font-semibold text-royal-700">
+                            {cls.code}
+                          </p>
+                          <h4 className="mt-0.5 text-sm font-bold text-navy-900">
+                            {cls.name[language]}
+                          </h4>
+                          <p className="text-[11px] text-slate-500">
+                            {cls.programme[language]}
+                          </p>
+                          <p className="mt-3 text-[11px] text-slate-600">
+                            {cls.enrolled_students_count}{' '}
+                            {pft.classesSection.studentsLabel} ·{' '}
+                            {cls.submitted_assessments_count}{' '}
+                            {pft.classesSection.assessmentsLabel}
+                          </p>
+                        </button>
+                      )
+                    })}
+                  </div>
+                )}
+              </section>
+
+              {/* Subject-Wise Evidence */}
+              {data.subject_summaries.length > 0 && (
+                <section className="rounded-xl border border-slate-200/90 bg-white p-5 shadow-[var(--shadow-card)]">
+                  <div className="flex items-center gap-2">
+                    <ClipboardCheck className="h-4 w-4 text-royal-600" aria-hidden="true" />
+                    <h3 className="text-base font-bold text-navy-900">
+                      {pft.subjectsSection.title}
+                    </h3>
+                  </div>
+                  <p className="mt-0.5 text-xs text-slate-500">
+                    {pft.subjectsSection.subtitle}
+                  </p>
+                  <div className="mt-4 grid gap-4 md:grid-cols-3">
+                    {data.subject_summaries.map((subj) => (
+                      <article
+                        key={subj.subject_id}
+                        className="rounded-xl border border-slate-200 bg-slate-50/70 p-4 text-xs"
+                      >
+                        <h4 className="text-sm font-bold text-navy-900">
+                          {subj.title[language]}
+                        </h4>
+                        <p className="mt-2 text-slate-600">
+                          {subj.submitted_assessments}{' '}
+                          {pft.subjectsSection.assessmentsLabel} ·{' '}
+                          {subj.students_assessed}{' '}
+                          {pft.subjectsSection.studentsAssessedLabel}
+                        </p>
+                        <p className="mt-1 font-semibold text-navy-900">
+                          {pft.subjectsSection.accuracyLabel}:{' '}
+                          {subj.accuracy_percent === null ? (
+                            <span className="font-normal text-slate-500">
+                              {pft.subjectsSection.notAssessedYet}
+                            </span>
+                          ) : (
+                            `${subj.accuracy_percent}% (${subj.correct_count}/${subj.total_attempts})`
+                          )}
+                        </p>
+                      </article>
+                    ))}
+                  </div>
+                </section>
+              )}
+
+              {/* Support Insights */}
+              <section className="rounded-xl border border-slate-200/90 bg-white p-5 shadow-[var(--shadow-card)]">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <Lightbulb className="h-4 w-4 text-violet-soft-600" aria-hidden="true" />
+                    <h3 className="text-base font-bold text-navy-900">
+                      {pft.insightsSection.title}
+                    </h3>
+                  </div>
+                  <span className="rounded-full border border-violet-soft-100 bg-violet-soft-50 px-2.5 py-0.5 text-[10px] font-semibold text-violet-soft-800">
+                    {pft.insightsSection.ruleBasedBadge}
+                  </span>
+                </div>
+                <p className="mt-0.5 text-xs text-slate-500">
+                  {pft.insightsSection.subtitle}
+                </p>
+                <ul className="mt-4 space-y-2.5">
+                  {data.support_insights.map((ins) => (
+                    <li
+                      key={ins.id}
+                      className="rounded-xl border border-slate-200 bg-slate-50/60 px-4 py-3 text-xs leading-relaxed text-slate-700"
+                    >
+                      {renderInsightText(ins)}
+                    </li>
+                  ))}
+                </ul>
+              </section>
+
+              {/* Concept-Level Evidence Matrix */}
+              <section className="overflow-hidden rounded-xl border border-slate-200/90 bg-white shadow-[var(--shadow-card)]">
+                <div className="border-b border-slate-200 p-5">
+                  <h3 className="text-base font-bold text-navy-900">
+                    {pft.conceptsSection.title}
+                  </h3>
+                  <p className="mt-0.5 text-xs text-slate-500">
+                    {pft.conceptsSection.subtitle}
+                  </p>
+                </div>
+                {data.concept_evidence.length === 0 ? (
+                  <p className="p-6 text-center text-xs text-slate-500">
+                    {pft.conceptsSection.emptyText}
+                  </p>
+                ) : (
+                  <div className="overflow-x-auto">
+                    <table className="w-full min-w-[680px] border-collapse text-left text-xs">
+                      <thead>
+                        <tr className="border-b border-slate-200 bg-slate-50 text-[11px] font-semibold text-slate-600">
+                          <th className="px-4 py-3">{pft.conceptsSection.conceptCol}</th>
+                          <th className="px-3 py-3 text-center">
+                            {pft.conceptsSection.statuses.strong_evidence}
+                          </th>
+                          <th className="px-3 py-3 text-center">
+                            {pft.conceptsSection.statuses.developing}
+                          </th>
+                          <th className="px-3 py-3 text-center">
+                            {pft.conceptsSection.statuses.needs_more_practice}
+                          </th>
+                          <th className="px-3 py-3 text-center">
+                            {pft.conceptsSection.statuses.not_assessed}
+                          </th>
+                          <th className="px-3 py-3 text-right">
+                            {pft.conceptsSection.attemptsCol}
+                          </th>
+                          <th className="px-4 py-3">{pft.conceptsSection.prereqsCol}</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100">
+                        {data.concept_evidence.map((c) => (
+                          <tr key={c.concept_id} className="hover:bg-slate-50/70">
+                            <td className="px-4 py-3 font-semibold text-navy-900">
+                              {c.concept_label[language]}
+                            </td>
+                            <td className="px-3 py-3 text-center font-medium text-emerald-700">
+                              {c.strong_evidence_count}
+                            </td>
+                            <td className="px-3 py-3 text-center font-medium text-progress-700">
+                              {c.developing_count}
+                            </td>
+                            <td className="px-3 py-3 text-center font-medium text-amber-700">
+                              {c.needs_more_practice_count}
+                            </td>
+                            <td className="px-3 py-3 text-center text-slate-500">
+                              {c.not_assessed_count}
+                            </td>
+                            <td className="px-3 py-3 text-right text-slate-700">
+                              {c.total_attempts}
+                            </td>
+                            <td className="px-4 py-3 text-[11px] text-slate-500">
+                              {c.prerequisite_ids.length > 0
+                                ? c.prerequisite_ids.join(', ')
+                                : '—'}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </section>
+
+              {/* Enrolled Students Table */}
+              <section className="overflow-hidden rounded-xl border border-slate-200/90 bg-white shadow-[var(--shadow-card)]">
+                <div className="border-b border-slate-200 p-5">
+                  <div className="flex items-center gap-2">
+                    <Users className="h-4 w-4 text-royal-600" aria-hidden="true" />
+                    <h3 className="text-base font-bold text-navy-900">
+                      {pft.studentsSection.title}
+                    </h3>
+                  </div>
+                  <p className="mt-0.5 text-xs text-slate-500">
+                    {pft.studentsSection.subtitle}
+                  </p>
+                </div>
+
+                {data.students.length === 0 ? (
+                  <p className="p-6 text-center text-xs text-slate-500">
+                    {pft.studentsSection.emptyText}
+                  </p>
+                ) : (
+                  <div className="overflow-x-auto">
+                    <table className="w-full min-w-[680px] border-collapse text-left text-xs">
+                      <thead>
+                        <tr className="border-b border-slate-200 bg-slate-50 text-[11px] font-semibold text-slate-600">
+                          <th className="px-4 py-3">{pft.studentsSection.nameCol}</th>
+                          <th className="px-3 py-3 text-right">
+                            {pft.studentsSection.assessmentsCol}
+                          </th>
+                          <th className="px-3 py-3 text-right">
+                            {pft.studentsSection.accuracyCol}
+                          </th>
+                          <th className="px-3 py-3">{pft.studentsSection.statusesCol}</th>
+                          <th className="px-4 py-3 text-right">
+                            {pft.studentsSection.actionCol}
+                          </th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100">
+                        {data.students.map((stu) => (
+                          <tr key={stu.student_id} className="hover:bg-slate-50/70">
+                            <td className="px-4 py-3">
+                              <p className="font-semibold text-navy-900">
+                                {stu.full_name}
+                              </p>
+                              <p className="text-[11px] text-slate-500">{stu.email}</p>
+                            </td>
+                            <td className="px-3 py-3 text-right text-slate-700">
+                              {stu.submitted_assessments_count}
+                            </td>
+                            <td className="px-3 py-3 text-right font-medium text-slate-700">
+                              {stu.accuracy_percent === null
+                                ? pft.studentsSection.notAssessedYet
+                                : `${stu.accuracy_percent}%`}
+                            </td>
+                            <td className="px-3 py-3 text-[11px] text-slate-600">
+                              <span className="text-emerald-700">
+                                S:{stu.strong_evidence_count}
+                              </span>{' '}
+                              ·{' '}
+                              <span className="text-progress-700">
+                                D:{stu.developing_count}
+                              </span>{' '}
+                              ·{' '}
+                              <span className="text-amber-700">
+                                P:{stu.needs_more_practice_count}
+                              </span>{' '}
+                              ·{' '}
+                              <span className="text-slate-500">
+                                N:{stu.not_assessed_count}
+                              </span>
+                            </td>
+                            <td className="px-4 py-3 text-right">
+                              <button
+                                type="button"
+                                disabled={!canInspectStudent}
+                                onClick={() => void handleOpenStudentDetail(stu.student_id)}
+                                className="cursor-pointer rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-[11px] font-semibold text-royal-700 hover:bg-royal-50 disabled:cursor-not-allowed disabled:opacity-50"
+                              >
+                                {pft.studentsSection.viewDetailButton}
+                              </button>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </section>
+
+              {/* Authorized Student Detail Panel */}
+              {selectedStudentId && (
+                <section className="rounded-xl border border-royal-200 bg-white p-5 shadow-[var(--shadow-card)]">
+                  <div className="flex items-center justify-between gap-2 border-b border-slate-200 pb-3">
+                    <h3 className="text-base font-bold text-navy-900">
+                      {pft.detailPanel.title}
+                    </h3>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSelectedStudentId(null)
+                        setStudentDetail(null)
+                        setDetailError(null)
+                      }}
+                      className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1 text-xs font-medium text-slate-600 hover:bg-slate-50"
+                    >
+                      <X className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>{pft.detailPanel.closeButton}</span>
+                    </button>
+                  </div>
+
+                  {detailLoading && (
+                    <p className="py-6 text-center text-xs text-slate-600">
+                      {pft.detailPanel.loading}
+                    </p>
+                  )}
+                  {detailError && (
+                    <p className="py-4 text-center text-xs text-rose-700">
+                      {detailError}
+                    </p>
+                  )}
+                  {!detailLoading && !detailError && studentDetail && (
+                    <div className="mt-4 space-y-4 text-xs">
+                      <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-slate-50 p-3.5">
+                        <div>
+                          <p className="text-sm font-bold text-navy-900">
+                            {studentDetail.full_name}
+                          </p>
+                          <p className="text-slate-600">{studentDetail.email}</p>
+                          {(studentDetail.degree || studentDetail.department) && (
+                            <p className="mt-0.5 text-[11px] text-slate-500">
+                              {pft.detailPanel.academicInfo}:{' '}
+                              {[studentDetail.degree, studentDetail.department, studentDetail.semester]
+                                .filter(Boolean)
+                                .join(' · ')}
+                            </p>
+                          )}
+                        </div>
+                        <div className="text-right">
+                          <p className="text-[11px] text-slate-500">
+                            {pft.detailPanel.overallAccuracy}
+                          </p>
+                          <p className="text-lg font-bold text-navy-900">
+                            {studentDetail.overall_accuracy_percent === null
+                              ? pft.detailPanel.noDataYet
+                              : `${studentDetail.overall_accuracy_percent}%`}
+                          </p>
+                        </div>
+                      </div>
+
+                      <div>
+                        <h4 className="font-bold text-navy-900">
+                          {pft.detailPanel.recentAssessmentsTitle}
+                        </h4>
+                        {studentDetail.recent_assessments.length === 0 ? (
+                          <p className="mt-1 text-slate-500">
+                            {pft.detailPanel.noRecentAssessments}
+                          </p>
+                        ) : (
+                          <ul className="mt-2 space-y-1.5">
+                            {studentDetail.recent_assessments.map((a) => (
+                              <li
+                                key={a.session_id}
+                                className="flex items-center justify-between rounded-lg border border-slate-200 px-3 py-2"
+                              >
+                                <span className="font-medium text-navy-900">
+                                  {a.subject_title[language]}
+                                </span>
+                                <span className="text-slate-600">
+                                  {formatDate(a.submitted_at, language)} ·{' '}
+                                  <strong>{a.score_percent}%</strong> (
+                                  {a.correct_count}/{a.total_questions})
+                                </span>
+                              </li>
+                            ))}
+                          </ul>
+                        )}
+                      </div>
+
+                      <div>
+                        <h4 className="font-bold text-navy-900">
+                          {pft.detailPanel.conceptBreakdownTitle}
+                        </h4>
+                        <div className="mt-2 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                          {studentDetail.concepts.map((c) => (
+                            <div
+                              key={c.concept_id}
+                              className="flex items-center justify-between gap-2 rounded-lg border border-slate-200 px-3 py-2"
+                            >
+                              <span className="truncate font-medium text-navy-900">
+                                {c.concept_label[language]}
+                              </span>
+                              <span
+                                className={`shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-semibold ${STATUS_STYLE[c.status]}`}
+                              >
+                                {pft.conceptsSection.statuses[c.status]}
+                              </span>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    </div>
+                  )}
+                </section>
+              )}
+            </>
           )}
         </main>
       </div>

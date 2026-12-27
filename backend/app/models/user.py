@@ -92,6 +92,13 @@ class FacultyClass(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     code: Mapped[str] = mapped_column(String(64), nullable=False, unique=True, index=True)
     name_i18n: Mapped[dict[str, str]] = mapped_column(JSON, nullable=False)
     programme_i18n: Mapped[dict[str, str]] = mapped_column(JSON, nullable=False)
+    subject_id: Mapped[Optional[str]] = mapped_column(
+        ForeignKey("subjects.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
+    academic_year: Mapped[Optional[str]] = mapped_column(String(32), nullable=True)
+    semester: Mapped[Optional[str]] = mapped_column(String(32), nullable=True)
     faculty_user_id: Mapped[Optional[uuid.UUID]] = mapped_column(
         ForeignKey("users.id", ondelete="SET NULL"),
         nullable=True,

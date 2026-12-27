@@ -48,6 +48,11 @@ const FacultyDashboardPage = lazy(() =>
     default: m.FacultyDashboardPage,
   })),
 )
+const FacultyClassesPage = lazy(() =>
+  import('./pages/faculty/FacultyClassesPage').then((m) => ({
+    default: m.FacultyClassesPage,
+  })),
+)
 const FacultyAnalyticsPage = lazy(() =>
   import('./pages/faculty/FacultyAnalyticsPage').then((m) => ({
     default: m.FacultyAnalyticsPage,
@@ -240,6 +245,14 @@ function App() {
                 element={
                   <ProtectedRoute allowedRoles={['faculty']}>
                     <FacultyDashboardPage />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/faculty/classes"
+                element={
+                  <ProtectedRoute allowedRoles={['faculty']}>
+                    <FacultyClassesPage />
                   </ProtectedRoute>
                 }
               />

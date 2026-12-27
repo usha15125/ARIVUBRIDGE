@@ -19,6 +19,14 @@ import type {
   ApiConceptPathwayResponse,
   ApiKnowledgeGraphResponse,
 } from '../types/knowledgeGraphApi'
+import type {
+  ApiFacultyClassDetailResponse,
+  ApiFacultyClassSummary,
+  ApiFacultyDashboardResponse,
+  ApiFacultyEnrolledStudent,
+  ApiFacultyStudentDetailResponse,
+  ApiFacultySubjectOption,
+} from '../types/facultyApi'
 import type { ApiLearningAnalyticsResponse } from '../types/learningAnalyticsApi'
 import type {
   ApiLgfHistoryItem,
@@ -569,4 +577,125 @@ export async function fetchMyLearningAnalytics(
       signal,
     },
   )
+}
+
+export async function fetchFacultyDashboard(
+  accessToken: string,
+  classId?: string | null,
+  signal?: AbortSignal,
+): Promise<ApiFacultyDashboardResponse> {
+  const qs = classId ? `?class_id=${encodeURIComponent(classId)}` : ''
+  return apiRequest<ApiFacultyDashboardResponse>(`/api/v1/faculty/dashboard${qs}`, {
+    method: 'GET',
+    accessToken,
+    signal,
+  })
+}
+
+export async function fetchFacultyStudentDetail(
+  accessToken: string,
+  classId: string,
+  studentId: string,
+  signal?: AbortSignal,
+): Promise<ApiFacultyStudentDetailResponse> {
+  return apiRequest<ApiFacultyStudentDetailResponse>(
+    `/api/v1/faculty/classes/${encodeURIComponent(classId)}/students/${encodeURIComponent(studentId)}`,
+    {
+      method: 'GET',
+      accessToken,
+      signal,
+    },
+  )
+}
+
+export async function fetchFacultySubjects(
+  accessToken: string,
+  signal?: AbortSignal,
+): Promise<ApiFacultySubjectOption[]> {
+  return apiRequest<ApiFacultySubjectOption[]>('/api/v1/faculty/subjects', {
+    method: 'GET',
+    accessToken,
+    signal,
+  })
+}
+
+export async function fetchFacultyClasses(
+  accessToken: string,
+  signal?: AbortSignal,
+): Promise<ApiFacultyClassSummary[]> {
+  return apiRequest<ApiFacultyClassSummary[]>('/api/v1/faculty/classes', {
+    method: 'GET',
+    accessToken,
+    signal,
+  })
+}
+
+export async function createFacultyClass(
+  accessToken: string,
+  payload: {
+    class_name: string
+    code?: string | null
+    subject_id: string
+    academic_year: string
+    semester: string
+    programme?: string | null
+  },
+): Promise<ApiFacultyClassSummary> {
+  return apiRequest<ApiFacultyClassSummary>('/api/v1/faculty/classes', {
+    method: 'POST',
+    accessToken,
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  })
+}
+
+export async function fetchFacultyClassDetail(
+  accessToken: string,
+  classId: string,
+  signal?: AbortSignal,
+): Promise<ApiFacultyClassDetailResponse> {
+  return apiRequest<ApiFacultyClassDetailResponse>(
+    `/api/v1/faculty/classes/${encodeURIComponent(classId)}`,
+    {
+      method: 'GET',
+      accessToken,
+      signal,
+    },
+  )
+}
+
+export async function enrollStudentInClass(
+  accessToken: string,
+  classId: string,
+  studentEmail: string,
+): Promise<ApiFacultyEnrolledStudent> {
+  return apiRequest<ApiFacultyEnrolledStudent>(
+    `/api/v1/faculty/classes/${encodeURIComponent(classId)}/enrollments`,
+    {
+      method: 'POST',
+      accessToken,
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ student_email: studentEmail }),
+    },
+  )
+}
+
+export async function removeStudentFromClass(
+  accessToken: string,
+  classId: string,
+  studentId: string,
+): Promise<void> {
+  const response = await fetch(
+    `${getApiBaseUrl()}/api/v1/faculty/classes/${encodeURIComponent(classId)}/enrollments/${encodeURIComponent(studentId)}`,
+    {
+      method: 'DELETE',
+      headers: {
+        Accept: 'application/json',
+        Authorization: `Bearer ${accessToken}`,
+      },
+    },
+  )
+  if (!response.ok) {
+    throw new ApiError(response.status, `HTTP_${response.status}`, 'Request failed.')
+  }
 }

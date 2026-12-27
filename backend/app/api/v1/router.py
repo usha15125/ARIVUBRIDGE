@@ -6,6 +6,7 @@ from app.api.v1.endpoints import (
     academic_monitor,
     assessments,
     auth,
+    faculty,
     health,
     knowledge_graph,
     learning_analytics,
@@ -24,3 +25,4 @@ api_router.include_router(knowledge_graph.router, tags=["Knowledge Graph"])
 api_router.include_router(mentor.router, tags=["AI Faculty Mentor"])
 api_router.include_router(academic_monitor.router, tags=["Academic Monitor"])
 api_router.include_router(learning_analytics.router, tags=["Learning Analytics"])
+api_router.include_router(faculty.router, tags=["Faculty Intelligence"])
