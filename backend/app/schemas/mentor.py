@@ -122,6 +122,7 @@ class MentorContextSummaryResponse(BaseModel):
     confidence: Optional[str] = None
     prerequisite_ids: list[str] = Field(default_factory=list)
     has_real_evidence: bool = False
+    used_student_profile: bool = False
     is_ai_generated: bool = True
 
 

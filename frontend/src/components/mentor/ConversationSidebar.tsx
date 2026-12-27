@@ -43,7 +43,7 @@ export function ConversationSidebar({
           {pmt.emptyConversations}
         </p>
       ) : (
-        <ul className="mt-3 max-h-96 space-y-1.5 overflow-y-auto pr-0.5">
+        <ul className="mt-3 max-h-56 space-y-1.5 overflow-y-auto pr-0.5 xl:max-h-96">
           {conversations.map((conv) => {
             const isActive = conv.id === activeConversationId
             return (

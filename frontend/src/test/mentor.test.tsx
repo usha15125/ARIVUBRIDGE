@@ -235,7 +235,9 @@ describe('Phase 21 Persistent AI Faculty Mentor', () => {
       expect(
         screen.getByText(/persistent ai faculty mentor/i),
       ).toBeInTheDocument()
+      expect(screen.getByText(/live ai · grounded mentor/i)).toBeInTheDocument()
     })
+    expect(screen.queryByText(/demonstration mode/i)).not.toBeInTheDocument()
     expect(screen.queryByText(/preview module/i)).not.toBeInTheDocument()
 
     const input = await screen.findByPlaceholderText(
@@ -279,8 +281,13 @@ describe('Phase 21 Persistent AI Faculty Mentor', () => {
 
     renderMentor()
     await waitFor(() => {
-      expect(screen.getByText(/ai provider not configured/i)).toBeInTheDocument()
+      expect(
+        screen.getAllByText(/ai provider not configured/i).length,
+      ).toBeGreaterThanOrEqual(2)
     })
+    expect(
+      screen.queryByText(/live ai · grounded mentor/i),
+    ).not.toBeInTheDocument()
 
     await user.type(
       screen.getByPlaceholderText(/ask your ai faculty mentor/i),
@@ -412,6 +419,113 @@ describe('Phase 21 Persistent AI Faculty Mentor', () => {
       expect(
         screen.getByText(/median ignores extreme outliers/i),
       ).toBeInTheDocument()
+    })
+  })
+
+  it('distinguishes evidence-grounded replies from general explanations with profile badge in EN/TA/HI', async () => {
+    const user = userEvent.setup()
+    mockFetchMentorConversations.mockResolvedValue([CONV_SUMMARY])
+    mockFetchMentorConversation.mockResolvedValue({
+      ...CREATED_CONV,
+      messages: [
+        SENT_RESPONSE.student_message,
+        {
+          ...SENT_RESPONSE.mentor_message,
+          id: 'msg-grounded',
+          content: 'Based on your saved attempts, review Mean first.',
+          metadata_json: {
+            context_summary: {
+              total_attempts: 2,
+              lgf_status: 'needs_more_practice',
+              has_real_evidence: true,
+              used_student_profile: true,
+            },
+          },
+        },
+        {
+          ...SENT_RESPONSE.mentor_message,
+          id: 'msg-general',
+          content: 'In general, Variance measures spread around the Mean.',
+          metadata_json: {
+            context_summary: {
+              total_attempts: 0,
+              lgf_status: 'not_assessed',
+              has_real_evidence: false,
+              used_student_profile: false,
+            },
+          },
+        },
+      ],
+    })
+
+    renderMentor()
+    await user.click(await screen.findByRole('button', { name: /2 messages/i }))
+
+    await waitFor(() => {
+      expect(
+        screen.getByText(/grounded in 2 attempt\(s\) · needs_more_practice/i),
+      ).toBeInTheDocument()
+      expect(
+        screen.getByText(/general explanation · no assessment evidence yet/i),
+      ).toBeInTheDocument()
+      expect(screen.getByText(/profile-personalised/i)).toBeInTheDocument()
+    })
+
+    const tamilButtons = screen.getAllByRole('button', { name: 'தமிழ்' })
+    await user.click(tamilButtons[0])
+    expect(
+      screen.getByText(/2 முயற்சிச் சான்று · needs_more_practice/i),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByText(/பொது விளக்கம் · மதிப்பீட்டுச் சான்று இல்லை/i),
+    ).toBeInTheDocument()
+
+    const hindiButtons = screen.getAllByRole('button', { name: 'हिन्दी' })
+    await user.click(hindiButtons[0])
+    expect(
+      screen.getByText(/2 प्रयास साक्ष्य · needs_more_practice/i),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByText(/सामान्य व्याख्या · अभी कोई मूल्यांकन साक्ष्य नहीं/i),
+    ).toBeInTheDocument()
+  })
+
+  it('renders mentor Markdown safely without allowing HTML or script injection', async () => {
+    const user = userEvent.setup()
+    mockFetchMentorConversations.mockResolvedValue([CONV_SUMMARY])
+    mockFetchMentorConversation.mockResolvedValue({
+      ...CREATED_CONV,
+      messages: [
+        SENT_RESPONSE.student_message,
+        {
+          ...SENT_RESPONSE.mentor_message,
+          id: 'msg-md',
+          content: [
+            '### Key Idea',
+            'Use **Median** when an `outlier` skews the data.',
+            '- First item',
+            '- Second item',
+            '```python',
+            'values = [1, 2, 100]',
+            '```',
+            '<script>alert("xss")</script>',
+          ].join('\n'),
+        },
+      ],
+    })
+
+    const { container } = renderMentor()
+    await user.click(await screen.findByRole('button', { name: /2 messages/i }))
+
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { name: 'Key Idea' })).toBeInTheDocument()
+      expect(screen.getByText('Median').tagName).toBe('STRONG')
+      expect(screen.getByText('outlier').tagName).toBe('CODE')
+      expect(screen.getByText('First item').tagName).toBe('LI')
+      expect(screen.getByText('values = [1, 2, 100]').tagName).toBe('CODE')
+      // Raw HTML/script must appear as escaped plain text, NEVER as a <script> tag
+      expect(container.querySelector('script')).toBeNull()
+      expect(screen.getByText('<script>alert("xss")</script>')).toBeInTheDocument()
     })
   })
 })

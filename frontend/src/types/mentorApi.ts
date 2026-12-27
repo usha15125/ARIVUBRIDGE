@@ -61,6 +61,7 @@ export interface ApiMentorContextSummary {
   confidence: string | null
   prerequisite_ids: string[]
   has_real_evidence: boolean
+  used_student_profile?: boolean
   is_ai_generated: boolean
 }
 

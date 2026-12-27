@@ -941,3 +941,70 @@ def test_multilingual_enforcement_completion_retry_and_continuity() -> None:
     assert "Failed attempt without reply" in sent_history[2].text
     assert "Please continue in Hindi" in sent_history[2].text
     assert "Response language requirement: Write the entire answer in natural, beginner-friendly Hindi" in sent_history[2].text
+
+
+def test_student_profile_personalization_isolation_and_honesty_rules() -> None:
+    client, sf, ids, provider = _make_mentor_env(
+        _RecordingProvider(configured=True, reply_text="Personalised reply.")
+    )
+    with sf() as db:
+        db.add(
+            StudentProfile(
+                user_id=ids["student_a"],
+                academic_year="2026-27",
+                degree="BSc Data Science",
+                department="Statistics",
+                semester="2",
+                subjects_of_interest=["Statistics", "Data Science"],
+                explanation_style="example_based",
+                learning_pace="gradual",
+            )
+        )
+        db.commit()
+
+    headers_a = {"Authorization": f"Bearer {_mint_token(ids['student_a'], 'a@college.edu')}"}
+    headers_b = {"Authorization": f"Bearer {_mint_token(ids['student_b'], 'b@college.edu')}"}
+
+    conv_a = client.post(
+        "/api/v1/mentor/conversations",
+        headers=headers_a,
+        json={"subject_id": "statistics", "concept_id": "stat_mean"},
+    ).json()["id"]
+    ra = client.post(
+        f"/api/v1/mentor/conversations/{conv_a}/messages",
+        headers=headers_a,
+        json={"content": "Explain median"},
+    )
+    assert ra.status_code == 200
+    assert ra.json()["context_used"]["used_student_profile"] is True
+    assert ra.json()["mentor_message"]["metadata_json"]["context_summary"]["used_student_profile"] is True
+
+    sys_a = provider.calls[-1]["system_instruction"]
+    assert "<student_profile>" in sys_a
+    assert "example_based" in sys_a
+    assert "gradual" in sys_a
+    assert "BSc Data Science" in sys_a
+    assert "follow-up question" in sys_a
+    assert "general academic explanations" in sys_a
+    # Never leak PII email or raw UUID inside system prompt
+    assert "a@college.edu" not in sys_a
+    assert str(ids["student_a"]) not in sys_a
+
+    # Student B has no profile -> must NEVER see Student A's profile preferences
+    conv_b = client.post(
+        "/api/v1/mentor/conversations",
+        headers=headers_b,
+        json={"subject_id": "statistics", "concept_id": "stat_mean"},
+    ).json()["id"]
+    rb = client.post(
+        f"/api/v1/mentor/conversations/{conv_b}/messages",
+        headers=headers_b,
+        json={"content": "Explain median"},
+    )
+    assert rb.status_code == 200
+    assert rb.json()["context_used"]["used_student_profile"] is False
+    sys_b = provider.calls[-1]["system_instruction"]
+    assert "No saved academic profile details yet." in sys_b
+    assert "BSc Data Science" not in sys_b
+    assert "example_based" not in sys_b
+

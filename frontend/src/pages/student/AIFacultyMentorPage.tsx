@@ -13,6 +13,7 @@ import {
 } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { ConversationSidebar } from '../../components/mentor/ConversationSidebar'
+import { MentorMarkdown } from '../../components/mentor/MentorMarkdown'
 import {
   ASSESSMENT_QUESTIONS,
   ASSESSMENT_SUBJECTS,
@@ -383,12 +384,30 @@ export function AIFacultyMentorPage() {
           aria-hidden="true"
         />
         <div className="relative z-10 max-w-3xl">
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-violet-soft-600/25 px-3 py-1 text-xs font-medium text-violet-soft-100 ring-1 ring-inset ring-violet-soft-400/35">
+          <span
+            className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium ring-1 ring-inset ${
+              statusInfo?.ai_configured
+                ? 'bg-emerald-500/20 text-emerald-100 ring-emerald-400/35'
+                : statusInfo && !statusInfo.ai_configured
+                  ? 'bg-amber-500/20 text-amber-100 ring-amber-400/35'
+                  : 'bg-violet-soft-600/25 text-violet-soft-100 ring-violet-soft-400/35'
+            }`}
+          >
             <Sparkles
-              className="h-3.5 w-3.5 text-violet-soft-400"
+              className={`h-3.5 w-3.5 ${
+                statusInfo?.ai_configured
+                  ? 'text-emerald-300'
+                  : statusInfo && !statusInfo.ai_configured
+                    ? 'text-amber-300'
+                    : 'text-violet-soft-400'
+              }`}
               aria-hidden="true"
             />
-            {mt.header.badge}
+            {statusInfo?.ai_configured
+              ? pmt.heroLiveBadge
+              : statusInfo && !statusInfo.ai_configured
+                ? pmt.aiUnavailableTitle
+                : pmt.heroCheckingBadge}
           </span>
           <div className="mt-3 flex items-center gap-3">
             <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-white/10 text-progress-300 ring-1 ring-white/15">
@@ -688,6 +707,23 @@ export function AIFacultyMentorPage() {
                   <>
                     {messages.map((msg) => {
                       const isStudent = msg.sender_role === 'student'
+                      const ctx =
+                        !isStudent &&
+                        msg.metadata_json &&
+                        typeof msg.metadata_json === 'object' &&
+                        msg.metadata_json.context_summary &&
+                        typeof msg.metadata_json.context_summary === 'object'
+                          ? (msg.metadata_json.context_summary as {
+                              total_attempts?: number
+                              lgf_status?: string | null
+                              has_real_evidence?: boolean
+                              used_student_profile?: boolean
+                            })
+                          : null
+                      const hasAttemptEvidence =
+                        Boolean(ctx?.has_real_evidence) &&
+                        typeof ctx?.total_attempts === 'number' &&
+                        ctx.total_attempts > 0
                       return (
                         <article
                           key={msg.id}
@@ -705,7 +741,7 @@ export function AIFacultyMentorPage() {
                                 : 'border border-slate-200 bg-slate-50 text-slate-900'
                             }`}
                           >
-                            <div className="mb-1 flex flex-wrap items-center gap-2 text-[10px] font-semibold opacity-85">
+                            <div className="mb-1 flex flex-wrap items-center gap-1.5 text-[10px] font-semibold opacity-85">
                               <span>
                                 {isStudent
                                   ? pmt.studentLabel
@@ -716,8 +752,33 @@ export function AIFacultyMentorPage() {
                                   {pmt.aiGeneratedBadge}
                                 </span>
                               )}
+                              {!isStudent && ctx && (
+                                <span
+                                  className={`rounded-full px-2 py-0.5 ${
+                                    hasAttemptEvidence
+                                      ? 'bg-emerald-50 text-emerald-800'
+                                      : 'bg-slate-200/80 text-slate-700'
+                                  }`}
+                                >
+                                  {hasAttemptEvidence
+                                    ? pmt.replyGroundedBadge(
+                                        ctx.total_attempts ?? 0,
+                                        ctx.lgf_status,
+                                      )
+                                    : pmt.replyGeneralBadge}
+                                </span>
+                              )}
+                              {!isStudent && ctx?.used_student_profile && (
+                                <span className="rounded-full bg-progress-50 px-2 py-0.5 text-progress-800">
+                                  {pmt.replyProfileBadge}
+                                </span>
+                              )}
                             </div>
-                            <p className="whitespace-pre-wrap">{msg.content}</p>
+                            {isStudent ? (
+                              <p className="whitespace-pre-wrap">{msg.content}</p>
+                            ) : (
+                              <MentorMarkdown content={msg.content} />
+                            )}
                           </div>
                           {isStudent && (
                             <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-royal-50 text-royal-700">

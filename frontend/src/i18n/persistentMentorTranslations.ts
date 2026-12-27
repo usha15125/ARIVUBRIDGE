@@ -5,6 +5,8 @@ import type {
 } from '../types/mentorApi'
 
 export interface PersistentMentorTranslation {
+  heroLiveBadge: string
+  heroCheckingBadge: string
   liveBannerTitle: string
   liveBannerMessage: string
   aiUnavailableTitle: string
@@ -36,6 +38,9 @@ export interface PersistentMentorTranslation {
   studentLabel: string
   mentorLabel: string
   aiGeneratedBadge: string
+  replyGroundedBadge: (attempts: number, status?: string | null) => string
+  replyGeneralBadge: string
+  replyProfileBadge: string
   contextEvidenceNote: string
   noEvidenceYetNote: string
   practiceHintNotice: string
@@ -46,6 +51,8 @@ export const PERSISTENT_MENTOR_TRANSLATIONS: Record<
   PersistentMentorTranslation
 > = {
   en: {
+    heroLiveBadge: 'Live AI · Grounded Mentor',
+    heroCheckingBadge: 'Checking AI Status…',
     liveBannerTitle: 'Persistent AI Faculty Mentor',
     liveBannerMessage:
       'Conversations are saved to PostgreSQL under your account and grounded in your real LGF profile and curated prerequisite graph. No fake AI answers are generated if the provider is unavailable.',
@@ -109,12 +116,20 @@ export const PERSISTENT_MENTOR_TRANSLATIONS: Record<
     studentLabel: 'You',
     mentorLabel: 'AI Faculty Mentor',
     aiGeneratedBadge: 'AI-Generated Suggestion',
+    replyGroundedBadge: (attempts, status) =>
+      status
+        ? `Grounded in ${attempts} attempt(s) · ${status}`
+        : `Grounded in ${attempts} attempt(s)`,
+    replyGeneralBadge: 'General explanation · No assessment evidence yet',
+    replyProfileBadge: 'Profile-personalised',
     contextEvidenceNote: 'Grounded in your real LGF evidence',
     noEvidenceYetNote: 'No submitted assessment evidence for this concept yet',
     practiceHintNotice:
       'Hint-first practice: the mentor will give a hint and wait for your attempt before revealing the answer.',
   },
   ta: {
+    heroLiveBadge: 'நேரடி AI · சான்று அடிப்படையிலான வழிகாட்டி',
+    heroCheckingBadge: 'AI நிலை சரிபார்க்கப்படுகிறது…',
     liveBannerTitle: 'சேமிக்கப்பட்ட AI ஆசிரியர் வழிகாட்டி',
     liveBannerMessage:
       'உரையாடல்கள் PostgreSQL-இல் உங்கள் கணக்கின் கீழ் சேமிக்கப்பட்டு, உங்கள் உண்மையான LGF மற்றும் அறிவு வரைபடச் சான்றுகளுடன் இணைக்கப்படுகின்றன. AI கிடைக்காதபோது போலி பதில்கள் உருவாக்கப்படாது.',
@@ -178,12 +193,20 @@ export const PERSISTENT_MENTOR_TRANSLATIONS: Record<
     studentLabel: 'நீங்கள்',
     mentorLabel: 'AI ஆசிரியர் வழிகாட்டி',
     aiGeneratedBadge: 'AI உருவாக்கிய பரிந்துரை',
+    replyGroundedBadge: (attempts, status) =>
+      status
+        ? `${attempts} முயற்சிச் சான்று · ${status}`
+        : `${attempts} முயற்சிச் சான்று`,
+    replyGeneralBadge: 'பொது விளக்கம் · மதிப்பீட்டுச் சான்று இல்லை',
+    replyProfileBadge: 'சுயவிவர அடிப்படையில் தனிப்பயனாக்கப்பட்டது',
     contextEvidenceNote: 'உங்கள் உண்மையான LGF சான்றை அடிப்படையாகக் கொண்டது',
     noEvidenceYetNote: 'இந்தக் கருத்திற்கு இன்னும் மதிப்பீட்டுச் சான்று இல்லை',
     practiceHintNotice:
       'குறிப்பு முதலில்: வழிகாட்டி விடையைக் காட்டும் முன் குறிப்பை வழங்கி உங்கள் முயற்சிக்காகக் காத்திருக்கும்.',
   },
   hi: {
+    heroLiveBadge: 'लाइव AI · साक्ष्य-आधारित मेंटर',
+    heroCheckingBadge: 'AI स्थिति जाँची जा रही है…',
     liveBannerTitle: 'सहेजा गया AI फ़ैकल्टी मेंटर',
     liveBannerMessage:
       'बातचीत PostgreSQL में आपके खाते में सहेजी जाती है और आपके वास्तविक LGF व ज्ञान ग्राफ़ साक्ष्य पर आधारित होती है। सेवा अनुपलब्ध होने पर कोई नकली AI उत्तर नहीं बनाया जाता।',
@@ -247,6 +270,12 @@ export const PERSISTENT_MENTOR_TRANSLATIONS: Record<
     studentLabel: 'आप',
     mentorLabel: 'AI फ़ैकल्टी मेंटर',
     aiGeneratedBadge: 'AI द्वारा निर्मित सुझाव',
+    replyGroundedBadge: (attempts, status) =>
+      status
+        ? `${attempts} प्रयास साक्ष्य · ${status}`
+        : `${attempts} प्रयास साक्ष्य`,
+    replyGeneralBadge: 'सामान्य व्याख्या · अभी कोई मूल्यांकन साक्ष्य नहीं',
+    replyProfileBadge: 'प्रोफ़ाइल के अनुसार व्यक्तिगत',
     contextEvidenceNote: 'आपके वास्तविक LGF साक्ष्य पर आधारित',
     noEvidenceYetNote: 'इस अवधारणा के लिए अभी कोई मूल्यांकन साक्ष्य नहीं है',
     practiceHintNotice:
