@@ -19,6 +19,7 @@ import { LanguageSwitcher } from '../../components/ui/LanguageSwitcher'
 import { useAuth } from '../../hooks/useAuth'
 import { useLanguage } from '../../hooks/useLanguage'
 import { LEARNING_ANALYTICS_TRANSLATIONS } from '../../i18n/learningAnalyticsTranslations'
+import { PERSISTENT_FACULTY_CLASSES_TRANSLATIONS } from '../../i18n/persistentFacultyClassesTranslations'
 import {
   buildFacultyDashboardSnapshot,
   getFacultyDemoClasses,
@@ -35,6 +36,7 @@ export function FacultyAnalyticsPage() {
   const { logout } = useAuth()
   const navigate = useNavigate()
   const lat = LEARNING_ANALYTICS_TRANSLATIONS[language]
+  const fct = PERSISTENT_FACULTY_CLASSES_TRANSLATIONS[language]
   const classes = useMemo(() => getFacultyDemoClasses(), [])
 
   const handleLogout = async () => {
@@ -232,10 +234,10 @@ export function FacultyAnalyticsPage() {
                 <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
               </Link>
               <Link
-                to="/dashboard/knowledge-graph"
+                to="/faculty/classes"
                 className="inline-flex min-h-9 items-center gap-1 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-navy-900 hover:bg-slate-50"
               >
-                <span>{lat.faculty.openGraph}</span>
+                <span>{fct.pageTitle}</span>
                 <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
               </Link>
             </div>

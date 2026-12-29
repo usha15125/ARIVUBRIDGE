@@ -1,19 +1,23 @@
 import {
+  ArrowRight,
   BookOpen,
   Brain,
   Compass,
   Globe,
   GraduationCap,
+  LogIn,
   MessageSquareText,
-  Sparkles,
   Users,
 } from 'lucide-react'
 import { lazy, Suspense } from 'react'
-import { BrowserRouter, Route, Routes } from 'react-router-dom'
+import { BrowserRouter, Link, Route, Routes } from 'react-router-dom'
 import { ProtectedRoute } from './components/auth/ProtectedRoute'
+import { LanguageSwitcher } from './components/ui/LanguageSwitcher'
 import { RouteLoadingFallback } from './components/ui/RouteLoadingFallback'
 import { AuthProvider } from './context/AuthContext'
 import { LanguageProvider } from './context/LanguageContext'
+import { useLanguage } from './hooks/useLanguage'
+import type { LanguageCode } from './types/auth'
 
 const LoginPage = lazy(() =>
   import('./pages/auth/LoginPage').then((m) => ({ default: m.LoginPage })),
@@ -92,11 +96,39 @@ const plannedModules = [
   },
 ]
 
+const WELCOME_NAV_COPY: Record<
+  LanguageCode,
+  {
+    loginButton: string
+    registerCta: string
+    roleHint: string
+  }
+> = {
+  en: {
+    loginButton: 'Login',
+    registerCta: 'Get Started / Register',
+    roleHint: 'Students and faculty members sign in through the same Login page.',
+  },
+  ta: {
+    loginButton: 'உள்நுழைக',
+    registerCta: 'தொடங்குங்கள் / பதிவு செய்க',
+    roleHint: 'மாணவர்களும் ஆசிரியர்களும் ஒரே உள்நுழைவுப் பக்கத்தின் மூலம் உள்நுழையலாம்.',
+  },
+  hi: {
+    loginButton: 'लॉग इन',
+    registerCta: 'शुरू करें / पंजीकरण करें',
+    roleHint: 'छात्र और फ़ैकल्टी एक ही लॉग इन पेज से साइन इन कर सकते हैं।',
+  },
+}
+
 function WelcomePage() {
+  const { language } = useLanguage()
+  const navCopy = WELCOME_NAV_COPY[language]
+
   return (
     <div className="min-h-screen bg-gradient-to-b from-indigo-50 via-white to-slate-50 text-slate-900">
       <header className="border-b border-slate-200/80 bg-white/80 backdrop-blur">
-        <div className="mx-auto flex max-w-6xl items-center justify-between px-6 py-4">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-4 sm:px-6">
           <div className="flex items-center gap-3">
             <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-indigo-600 text-white shadow-sm">
               <GraduationCap className="h-5 w-5" aria-hidden="true" />
@@ -111,10 +143,19 @@ function WelcomePage() {
             </div>
           </div>
 
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-indigo-200 bg-indigo-50 px-3 py-1 text-xs font-medium text-indigo-700">
-            <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
-            Frontend Foundation Ready
-          </span>
+          <nav
+            aria-label="Primary account navigation"
+            className="flex flex-wrap items-center gap-2.5 sm:gap-3"
+          >
+            <LanguageSwitcher variant="surface" />
+            <Link
+              to="/login"
+              className="inline-flex min-h-10 items-center gap-1.5 rounded-lg border border-indigo-200 bg-indigo-600 px-4 py-2 text-sm font-semibold text-white shadow-xs transition hover:bg-indigo-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600"
+            >
+              <LogIn className="h-4 w-4" aria-hidden="true" />
+              <span>{navCopy.loginButton}</span>
+            </Link>
+          </nav>
         </div>
       </header>
 
@@ -136,9 +177,27 @@ function WelcomePage() {
             and delivers tailored assistance for every student.
           </p>
 
+          <div className="mt-8 flex flex-col items-center justify-center gap-3 sm:flex-row">
+            <Link
+              to="/register"
+              className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-indigo-600 px-6 py-3 text-base font-semibold text-white shadow-sm transition hover:bg-indigo-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 sm:w-auto"
+            >
+              <span>{navCopy.registerCta}</span>
+              <ArrowRight className="h-4 w-4" aria-hidden="true" />
+            </Link>
+            <Link
+              to="/login"
+              className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-6 py-3 text-base font-semibold text-slate-800 shadow-xs transition hover:border-indigo-200 hover:bg-indigo-50 hover:text-indigo-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 sm:w-auto"
+            >
+              <LogIn className="h-4 w-4" aria-hidden="true" />
+              <span>{navCopy.loginButton}</span>
+            </Link>
+          </div>
+          <p className="mt-3 text-xs text-slate-500">{navCopy.roleHint}</p>
+
           <div
             className="mt-8 flex flex-wrap items-center justify-center gap-2.5"
-            aria-label="Planned supported languages"
+            aria-label="Supported languages"
           >
             {['English', 'தமிழ் (Tamil)', 'हिन्दी (Hindi)'].map((lang) => (
               <span

@@ -414,11 +414,25 @@ describe('Phase 23 Persistent Faculty Intelligence Dashboard', () => {
 
   it('shows honest empty state when no classes are assigned yet', async () => {
     mockFetchFacultyDashboard.mockResolvedValueOnce(EMPTY_DASH)
+    mockFetchFacultyInterventionNotes.mockResolvedValueOnce([])
+    mockFetchFacultyCohortTrends.mockResolvedValueOnce({
+      class_id: null,
+      has_sufficient_data: false,
+      distinct_dates_count: 0,
+      total_submitted_assessments: 0,
+      total_attempts: 0,
+      overall_accuracy_percent: null,
+      daily_trends: [],
+      concept_changes: [],
+    })
     renderFaculty()
 
     await waitFor(() => {
       expect(
         screen.getByText(/no classes assigned to your account yet/i),
+      ).toBeInTheDocument()
+      expect(
+        screen.getByText(/no intervention notes recorded for the selected scope yet/i),
       ).toBeInTheDocument()
     })
     expect(screen.queryByText(/student alpha/i)).not.toBeInTheDocument()
